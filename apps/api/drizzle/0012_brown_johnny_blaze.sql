@@ -1,0 +1,2 @@
+ALTER TABLE "notifications" ADD COLUMN "emailed_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "idx_notifications_email_pending" ON "notifications" USING btree ("emailed_at","created_at");

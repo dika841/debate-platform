@@ -13,12 +13,21 @@ const notification = {
 	roomId: "room-1",
 	roundId: "round-1",
 	readAt: null,
+	emailedAt: null,
 	createdAt: "2026-07-01T10:00:00.000Z",
 };
 
 describe("notifications contract", () => {
 	it("accepts a notification payload", () => {
 		expect(notificationSchema.parse(notification).type).toBe("ROUND_RESULT");
+	});
+
+	it("accepts a dispatched email timestamp", () => {
+		const parsed = notificationSchema.parse({
+			...notification,
+			emailedAt: "2026-07-01T10:05:00.000Z",
+		});
+		expect(parsed.emailedAt).toBe("2026-07-01T10:05:00.000Z");
 	});
 
 	it("accepts a list with unread metadata", () => {

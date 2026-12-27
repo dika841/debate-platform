@@ -407,6 +407,9 @@ importers:
       '@app/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@app/worker':
+        specifier: workspace:*
+        version: link:../worker
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@neondatabase/serverless@1.2.0)(@types/pg@8.23.1)(@upstash/redis@1.41.0)(kysely@0.29.8)(pg@8.23.1)

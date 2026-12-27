@@ -4,7 +4,11 @@ const INTERVAL_MS = 60_000;
 
 const tick = async (): Promise<void> => {
 	const results = await runScheduledJobs(new Date(), {
+		NODE_ENV: process.env.NODE_ENV,
 		DATABASE_URL: process.env.DATABASE_URL,
+		WEB_ORIGIN: process.env.WEB_ORIGIN,
+		RESEND_API_KEY: process.env.RESEND_API_KEY,
+		EMAIL_FROM: process.env.EMAIL_FROM,
 		NOTIFICATION_RETENTION_DAYS: process.env.NOTIFICATION_RETENTION_DAYS,
 		REPORT_RETENTION_DAYS: process.env.REPORT_RETENTION_DAYS,
 		AUDIT_RETENTION_DAYS: process.env.AUDIT_RETENTION_DAYS,

@@ -10,6 +10,10 @@ import {
 import { createLogger, redactError } from "@app/logger";
 import { NOTIFICATION_TYPE, REPORT_STATUS, ROUND_STATUS, ROOM_STATUS } from "@app/shared";
 import { and, eq, isNotNull, lt, lte, ne } from "drizzle-orm";
+import {
+	dispatchPendingNotifications,
+	type NotificationDispatchEnv,
+} from "./notification-dispatch.ts";
 
 export const JOBS = {
 	ROUND_DEADLINE: "round.deadline",
@@ -26,11 +30,12 @@ export type JobResult = {
 	readonly reason: string;
 };
 
-export type JobEnv = {
+export type JobEnv = NotificationDispatchEnv & {
 	readonly DATABASE_URL?: string;
 	readonly NOTIFICATION_RETENTION_DAYS?: string;
 	readonly REPORT_RETENTION_DAYS?: string;
 	readonly AUDIT_RETENTION_DAYS?: string;
+	readonly fetchImpl?: typeof fetch;
 };
 
 export const logger = createLogger({
@@ -73,10 +78,10 @@ const notifyRoom = async (
 	);
 };
 
-const closeExpiredRounds = async (
+const openVotingForExpiredRounds = async (
 	databaseUrl: string,
 	now: Date,
-): Promise<{ closed: number; voting: number }> => {
+): Promise<{ voting: number }> => {
 	const handle = databaseCreate(databaseUrl);
 
 	try {
@@ -139,6 +144,21 @@ const closeExpiredRounds = async (
 				}
 			}
 
+			return { voting };
+		});
+	} finally {
+		await handle.close();
+	}
+};
+
+const closeExpiredVotingRounds = async (
+	databaseUrl: string,
+	now: Date,
+): Promise<{ closed: number; opened: number }> => {
+	const handle = databaseCreate(databaseUrl);
+
+	try {
+		return await handle.db.transaction(async (tx) => {
 			const expiredVoting = await tx
 				.select({
 					id: debateRounds.id,
@@ -159,6 +179,7 @@ const closeExpiredRounds = async (
 				);
 
 			let closed = 0;
+			let openedCount = 0;
 
 			for (const round of expiredVoting) {
 				const updated = await tx
@@ -199,6 +220,7 @@ const closeExpiredRounds = async (
 					.returning({ id: debateRounds.id });
 
 				if (opened.length > 0) {
+					openedCount += 1;
 					await notifyRoom(
 						tx,
 						{
@@ -214,7 +236,7 @@ const closeExpiredRounds = async (
 				}
 			}
 
-			return { closed, voting };
+			return { closed, opened: openedCount };
 		});
 	} finally {
 		await handle.close();
@@ -275,6 +297,12 @@ const cleanupRetention = async (
 	}
 };
 
+const failed = (name: JobName, reason: string): JobResult => ({
+	name,
+	executed: false,
+	reason,
+});
+
 export const runScheduledJobs = async (
 	now: Date,
 	env: JobEnv = { DATABASE_URL: process.env.DATABASE_URL },
@@ -282,71 +310,86 @@ export const runScheduledJobs = async (
 	const results: JobResult[] = [];
 
 	if (!env.DATABASE_URL) {
-		results.push({
-			name: JOBS.ROUND_DEADLINE,
-			executed: false,
-			reason: "DATABASE_URL is not configured",
-		});
-		results.push({
-			name: JOBS.RETENTION_CLEANUP,
-			executed: false,
-			reason: "DATABASE_URL is not configured",
-		});
-	} else {
-		try {
-			const outcome = await closeExpiredRounds(env.DATABASE_URL, now);
+		results.push(
+			failed(JOBS.ROUND_DEADLINE, "DATABASE_URL is not configured"),
+			failed(JOBS.VOTING_CLOSE, "DATABASE_URL is not configured"),
+			failed(JOBS.NOTIFICATION_DISPATCH, "DATABASE_URL is not configured"),
+			failed(JOBS.RETENTION_CLEANUP, "DATABASE_URL is not configured"),
+		);
 
-			results.push({
-				name: JOBS.ROUND_DEADLINE,
-				executed: outcome.closed > 0 || outcome.voting > 0,
-				reason:
-					outcome.closed > 0 || outcome.voting > 0
-						? `${outcome.voting} round(s) entered voting, ${outcome.closed} round(s) closed`
-						: "no expired rounds",
-			});
-		} catch (error) {
-			logger.error({ err: redactError(error) }, "job.round_deadline.failed");
-			results.push({
-				name: JOBS.ROUND_DEADLINE,
-				executed: false,
-				reason: "round deadline job failed",
-			});
-		}
-
-		try {
-			const cleaned = await cleanupRetention(env.DATABASE_URL, now, env);
-			const total = cleaned.notifications + cleaned.reports + cleaned.audit;
-
-			results.push({
-				name: JOBS.RETENTION_CLEANUP,
-				executed: total > 0,
-				reason:
-					total > 0
-						? `deleted ${cleaned.notifications} notification(s), ${cleaned.reports} report(s), ${cleaned.audit} audit event(s)`
-						: "nothing to clean up",
-			});
-		} catch (error) {
-			logger.error({ err: redactError(error) }, "job.retention.failed");
-			results.push({
-				name: JOBS.RETENTION_CLEANUP,
-				executed: false,
-				reason: "retention cleanup failed",
-			});
-		}
+		return results;
 	}
 
-	results.push(
-		{
+	try {
+		const outcome = await openVotingForExpiredRounds(env.DATABASE_URL, now);
+
+		results.push({
+			name: JOBS.ROUND_DEADLINE,
+			executed: outcome.voting > 0,
+			reason:
+				outcome.voting > 0 ? `${outcome.voting} round(s) entered voting` : "no expired submissions",
+		});
+	} catch (error) {
+		logger.error({ err: redactError(error) }, "job.round_deadline.failed");
+		results.push(failed(JOBS.ROUND_DEADLINE, "round deadline job failed"));
+	}
+
+	try {
+		const outcome = await closeExpiredVotingRounds(env.DATABASE_URL, now);
+
+		results.push({
 			name: JOBS.VOTING_CLOSE,
-			executed: false,
-			reason: `no-op at ${now.toISOString()}`,
-		},
-		{
+			executed: outcome.closed > 0 || outcome.opened > 0,
+			reason:
+				outcome.closed > 0 || outcome.opened > 0
+					? `${outcome.closed} round(s) closed, ${outcome.opened} round(s) opened`
+					: "no expired voting",
+		});
+	} catch (error) {
+		logger.error({ err: redactError(error) }, "job.voting_close.failed");
+		results.push(failed(JOBS.VOTING_CLOSE, "voting close job failed"));
+	}
+
+	try {
+		const outcome = await dispatchPendingNotifications({
+			databaseUrl: env.DATABASE_URL,
+			now,
+			env,
+			log: logger,
+			fetchImpl: env.fetchImpl,
+		});
+		const attempted = outcome.delivered + outcome.failed;
+
+		results.push({
 			name: JOBS.NOTIFICATION_DISPATCH,
-			executed: false,
-			reason: `no-op at ${now.toISOString()}`,
-		},
-	);
+			executed: attempted > 0,
+			reason:
+				outcome.skippedReason ??
+				`delivered ${outcome.delivered} email(s) for ${outcome.notifications} notification(s)${
+					outcome.failed > 0 ? `, ${outcome.failed} failed` : ""
+				}`,
+		});
+	} catch (error) {
+		logger.error({ err: redactError(error) }, "job.notification_dispatch.failed");
+		results.push(failed(JOBS.NOTIFICATION_DISPATCH, "notification dispatch job failed"));
+	}
+
+	try {
+		const cleaned = await cleanupRetention(env.DATABASE_URL, now, env);
+		const total = cleaned.notifications + cleaned.reports + cleaned.audit;
+
+		results.push({
+			name: JOBS.RETENTION_CLEANUP,
+			executed: total > 0,
+			reason:
+				total > 0
+					? `deleted ${cleaned.notifications} notification(s), ${cleaned.reports} report(s), ${cleaned.audit} audit event(s)`
+					: "nothing to clean up",
+		});
+	} catch (error) {
+		logger.error({ err: redactError(error) }, "job.retention.failed");
+		results.push(failed(JOBS.RETENTION_CLEANUP, "retention cleanup failed"));
+	}
 
 	return results;
 };

@@ -24,6 +24,15 @@ export const execute = async (text: string, values: unknown[] = []): Promise<voi
 	await connectionClient.query(text, values);
 };
 
+export const query = async <TRow extends Record<string, unknown>>(
+	text: string,
+	values: unknown[] = [],
+): Promise<readonly TRow[]> => {
+	const connectionClient = await connection();
+	const result = await connectionClient.query<TRow>(text, values);
+	return result.rows;
+};
+
 export const closeDatabase = async (): Promise<void> => {
 	if (!client) {
 		return;

@@ -20,6 +20,7 @@ const rowToNotification = (row: typeof notifications.$inferSelect): Notification
 	roomId: row.roomId,
 	roundId: row.roundId,
 	readAt: row.readAt,
+	emailedAt: row.emailedAt,
 	createdAt: row.createdAt,
 });
 

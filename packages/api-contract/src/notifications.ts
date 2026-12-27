@@ -21,6 +21,7 @@ export const notificationSchema = z.object({
 	roomId: z.string().nullable(),
 	roundId: z.string().nullable(),
 	readAt: z.string().nullable(),
+	emailedAt: z.string().nullable(),
 	createdAt: z.string(),
 });
 

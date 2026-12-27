@@ -224,6 +224,33 @@ arguments from closed rounds. Hidden submissions and non-public rooms
 `/_public/users/$username` renders the profile and names across room, roster,
 moderation and submission views link to it.
 
+### Worker automation (M10)
+
+```text
+apps/worker/src/
+├── jobs.ts                    scheduled job orchestration
+├── notification-dispatch.ts   digest grouping, rendering, Resend delivery
+└── run.ts                     local minute loop
+```
+
+The worker runs four independent jobs every minute:
+
+- `round.deadline` moves expired `OPEN` rounds to `VOTING` and notifies members.
+- `voting.close` closes expired `VOTING` rounds, opens the next `PENDING`
+  round and notifies members.
+- `notification.dispatch` selects unread notifications with `emailed_at IS
+  NULL` older than 60 seconds, joins the recipient email, groups at most 20
+  notifications per user and 50 users per tick, sends one Resend email digest
+  per user, and marks `emailed_at` only after delivery. Failures are logged with
+  redacted errors and remain pending for retry.
+- `retention.cleanup` removes expired read notifications, resolved reports and
+  audit events.
+
+Each job records its own `{ name, executed, reason }` result so one failing job
+does not stop the others. Without `DATABASE_URL` every job reports a skip;
+production without `RESEND_API_KEY` skips notification dispatch without marking
+rows as emailed, while non-production runs log dev deliveries.
+
 ## Hardening
 
 ```text

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { EnvValidationError, envParse } from "./env.ts";
-import { apiEnvSchema } from "./schema.ts";
+import { apiEnvSchema, workerEnvSchema } from "./schema.ts";
 
 const productionEnv = {
 	NODE_ENV: "production",
@@ -46,5 +46,17 @@ describe("apiEnvSchema production guards", () => {
 				WEB_ORIGIN: "http://app.example.com",
 			}),
 		).toThrow(EnvValidationError);
+	});
+});
+
+describe("workerEnvSchema", () => {
+	it("provides notification email defaults", () => {
+		const parsed = envParse(workerEnvSchema, {
+			DATABASE_URL: "postgresql://app:app@localhost:5432/app",
+		});
+
+		expect(parsed.WEB_ORIGIN).toBe("http://localhost:5173");
+		expect(parsed.EMAIL_FROM).toBe("Debate Platform <no-reply@example.com>");
+		expect(parsed.RESEND_API_KEY).toBeUndefined();
 	});
 });

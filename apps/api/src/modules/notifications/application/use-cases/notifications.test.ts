@@ -28,6 +28,7 @@ const notificationWith = (
 	roomId: "room-1",
 	roundId: "round-1",
 	readAt: null,
+	emailedAt: null,
 	createdAt: NOW,
 	...overrides,
 });
@@ -46,6 +47,7 @@ const createRepository = (seed: readonly NotificationRecord[] = []) => {
 				roomId: input.roomId,
 				roundId: input.roundId,
 				readAt: null,
+				emailedAt: null,
 				createdAt: input.createdAt,
 			};
 			items.push(created);
@@ -62,6 +64,7 @@ const createRepository = (seed: readonly NotificationRecord[] = []) => {
 					roomId: input.roomId,
 					roundId: input.roundId,
 					readAt: null,
+					emailedAt: null,
 					createdAt: input.createdAt,
 				});
 			}

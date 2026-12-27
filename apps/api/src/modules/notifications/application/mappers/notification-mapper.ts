@@ -9,5 +9,6 @@ export const toNotificationDto = (notification: NotificationRecord): Notificatio
 	roomId: notification.roomId,
 	roundId: notification.roundId,
 	readAt: notification.readAt?.toISOString() ?? null,
+	emailedAt: notification.emailedAt?.toISOString() ?? null,
 	createdAt: notification.createdAt.toISOString(),
 });

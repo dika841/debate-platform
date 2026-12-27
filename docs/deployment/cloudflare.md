@@ -36,10 +36,14 @@ Worker against Neon.
 pnpm --filter @app/api exec wrangler secret put DATABASE_URL
 pnpm --filter @app/api exec wrangler secret put BETTER_AUTH_SECRET
 pnpm --filter @app/api exec wrangler secret put WEB_ORIGIN
+pnpm --filter @app/worker exec wrangler secret put DATABASE_URL
+pnpm --filter @app/worker exec wrangler secret put RESEND_API_KEY
 ```
 
-Non-secret vars (`NODE_ENV`, `BETTER_AUTH_URL`, `WEB_ORIGIN`, `CLOUDFLARE`) live
-in `apps/api/wrangler.jsonc`.
+Non-secret vars (`NODE_ENV`, `BETTER_AUTH_URL`, `WEB_ORIGIN`, `EMAIL_FROM`,
+`CLOUDFLARE`) live in the app `wrangler.jsonc`. The worker needs `WEB_ORIGIN`
+so notification email links point at the deployed web app; without
+`RESEND_API_KEY` the `notification.dispatch` job skips cleanly in production.
 
 Generate the auth secret with `openssl rand -hex 32`.
 

@@ -94,6 +94,9 @@ export const workerEnvSchema = z.object({
 	DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
 	LOG_LEVEL: logLevelSchema,
 	CLOUDFLARE: z.string().optional(),
+	WEB_ORIGIN: z.string().url().default("http://localhost:5173"),
+	RESEND_API_KEY: z.string().min(1).optional(),
+	EMAIL_FROM: z.string().min(3).default("Debate Platform <no-reply@example.com>"),
 });
 
 export const webEnvSchema = z.object({

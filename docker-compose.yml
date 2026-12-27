@@ -58,6 +58,8 @@ services:
       BETTER_AUTH_URL: ${PUBLIC_AUTH_URL:-http://localhost:8080}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-change-me-change-me-change-me-change-me}
       WEB_ORIGIN: ${PUBLIC_WEB_URL:-http://localhost:8080}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Debate Platform <no-reply@example.com>}
     ports:
       - "3001:3001"
     depends_on:
@@ -83,6 +85,9 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
+      WEB_ORIGIN: ${PUBLIC_WEB_URL:-http://localhost:8080}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Debate Platform <no-reply@example.com>}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -9,6 +9,7 @@ export type NotificationRecord = {
 	readonly roomId: string | null;
 	readonly roundId: string | null;
 	readonly readAt: Date | null;
+	readonly emailedAt: Date | null;
 	readonly createdAt: Date;
 };
 

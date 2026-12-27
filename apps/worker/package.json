@@ -3,6 +3,10 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
+	"exports": {
+		".": "./src/jobs.ts",
+		"./notification-dispatch": "./src/notification-dispatch.ts"
+	},
 	"scripts": {
 		"dev": "tsx watch --env-file-if-exists=.env src/run.ts",
 		"start": "tsx --env-file-if-exists=.env src/run.ts",

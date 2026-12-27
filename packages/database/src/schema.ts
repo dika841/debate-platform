@@ -417,11 +417,13 @@ export const notifications = pgTable(
 			onDelete: "set null",
 		}),
 		readAt: timestamp("read_at", { withTimezone: true }),
+		emailedAt: timestamp("emailed_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 	},
 	(table) => [
 		index("idx_notifications_user_created").on(table.userId, table.createdAt),
 		index("idx_notifications_user_read").on(table.userId, table.readAt),
+		index("idx_notifications_email_pending").on(table.emailedAt, table.createdAt),
 	],
 );
 

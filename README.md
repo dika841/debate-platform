@@ -120,7 +120,7 @@ into `apps/web`; only feature composition belongs there.
 
 - `apps/api/.env` — `DATABASE_URL`, `BETTER_AUTH_*`, `WEB_ORIGIN`, `LOG_LEVEL`
 - `apps/web/.env` — `VITE_API_URL` (empty = same-origin `/rpc`)
-- `apps/worker/.env` — `DATABASE_URL`, `LOG_LEVEL`
+- `apps/worker/.env` — `DATABASE_URL`, `LOG_LEVEL`, `WEB_ORIGIN`, optional `RESEND_API_KEY` / `EMAIL_FROM`
 - `.env.docker.example` — full Docker stack
 - `.env.cloudflare.example` — Cloudflare Workers values
 
@@ -299,6 +299,22 @@ All planned domain slices (M2–M7) are now implemented.
 - Migration index for author argument lookups, unit, contract, HTTP integration
   and Playwright coverage for public profile data and navigation
 
+## M10 scope (worker automation & notification email)
+
+- Split scheduled round automation into real `round.deadline` (OPEN → VOTING)
+  and `voting.close` (VOTING → CLOSED + next round) jobs with independent
+  results, replacing the no-op job placeholders
+- `notification.dispatch` sends one Resend email digest per user for unread,
+  never-emailed notifications after a 60-second grace window; per-user and
+  per-tick batches are bounded, failed deliveries retry on the next tick, and
+  production without `RESEND_API_KEY` skips cleanly
+- `notifications.emailed_at` migration and `emailedAt` DTO field; the
+  notification page marks emailed items
+- Worker env config for `WEB_ORIGIN`, `RESEND_API_KEY` and `EMAIL_FROM`
+  (Docker Compose, `.env.example`, Cloudflare deployment docs)
+- Unit tests for digest grouping/rendering/delivery plus database-backed worker
+  integration tests for email dispatch, retry and round/voting deadlines
+
 ## Hardening
 
 ### Rate limits
@@ -404,6 +420,11 @@ All planned domain slices (M2–M7) are now implemented.
   report resolved.
 - The header shows an unread count and `/notifications` lists, links and marks
   notifications as read.
+- The worker emails unread notifications through Resend after a short grace
+  window (one digest per user, bounded per run); each notification records
+  `emailedAt` once delivered and failures stay pending for the next tick.
+- Local worker runs without `RESEND_API_KEY` log delivery instead of sending;
+  production skips dispatch with an explicit job reason until a key is set.
 
 ### Observability
 

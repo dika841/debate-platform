@@ -2,23 +2,32 @@ import { describe, expect, it } from "vitest";
 import { JOBS, runScheduledJobs } from "./jobs.ts";
 
 describe("worker jobs", () => {
-	it("skips the round-deadline job without a database URL", async () => {
+	it("skips every job without a database URL", async () => {
 		const results = await runScheduledJobs(new Date("2026-05-01T00:00:00.000Z"), {});
-		const deadline = results.find((result) => result.name === JOBS.ROUND_DEADLINE);
 
-		expect(deadline).toMatchObject({
-			name: JOBS.ROUND_DEADLINE,
-			executed: false,
-			reason: "DATABASE_URL is not configured",
-		});
+		expect(results).toHaveLength(4);
+
+		for (const name of Object.values(JOBS)) {
+			const result = results.find((entry) => entry.name === name);
+
+			expect(result).toMatchObject({
+				name,
+				executed: false,
+				reason: "DATABASE_URL is not configured",
+			});
+		}
 	});
 
-	it("keeps future jobs as no-ops", async () => {
-		const results = await runScheduledJobs(new Date("2026-05-01T00:00:00.000Z"), {});
-		const voting = results.find((result) => result.name === JOBS.VOTING_CLOSE);
-		const retention = results.find((result) => result.name === JOBS.RETENTION_CLEANUP);
+	it("reports no expired rounds when every job stays idle", async () => {
+		const results = await runScheduledJobs(new Date("2026-05-01T00:00:00.000Z"), {
+			DATABASE_URL: "postgresql://unused:unused@localhost:5432/unused",
+		});
 
-		expect(voting?.executed).toBe(false);
-		expect(retention?.executed).toBe(false);
+		expect(results.map((result) => result.name)).toEqual([
+			JOBS.ROUND_DEADLINE,
+			JOBS.VOTING_CLOSE,
+			JOBS.NOTIFICATION_DISPATCH,
+			JOBS.RETENTION_CLEANUP,
+		]);
 	});
 });

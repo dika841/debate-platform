@@ -5,5 +5,6 @@ export const NOTIFICATION = {
 	markRead: "Mark read",
 	markAllRead: "Mark all as read",
 	unread: "Unread",
+	emailed: "Sent by email",
 	openRoom: "Open debate",
 } as const;

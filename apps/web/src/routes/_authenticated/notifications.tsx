@@ -65,6 +65,9 @@ function NotificationsPage() {
 									<CardTitle className="text-base">{notification.title}</CardTitle>
 									<div className="flex items-center gap-2">
 										{unread ? <Badge>{NOTIFICATION.unread}</Badge> : null}
+										{notification.emailedAt ? (
+											<Badge variant="secondary">{NOTIFICATION.emailed}</Badge>
+										) : null}
 										<Badge variant="outline">{notification.type}</Badge>
 									</div>
 								</div>
