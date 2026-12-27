@@ -54,6 +54,8 @@ export const submissionSchema = z.object({
 	team: teamSideSchema,
 	content: z.string(),
 	submittedAt: z.string(),
+	hiddenAt: z.string().nullable(),
+	hiddenReason: z.string().nullable(),
 });
 
 export const createSubmissionInputSchema = z.object({

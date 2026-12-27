@@ -15,6 +15,7 @@ export type NotificationServiceDeps = {
 	readonly repository: NotificationRepository;
 	readonly rooms: RoomRepository;
 	readonly memberships: MembershipRepository;
+	readonly listModeratorIds?: () => Promise<readonly string[]>;
 	readonly clock?: Clock;
 	readonly generateId?: () => string;
 };
@@ -26,6 +27,7 @@ export type NotifyRoomMembersOptions = {
 export type NotificationService = {
 	notifyUser(userId: string, draft: NotificationDraft): Promise<void>;
 	notifyHost(roomId: string, draft: NotificationDraft): Promise<void>;
+	notifyModerators(draft: NotificationDraft, options?: NotifyRoomMembersOptions): Promise<void>;
 	notifyRoomMembers(
 		roomId: string,
 		draft: NotificationDraft,
@@ -76,6 +78,11 @@ export const createNotificationService = (deps: NotificationServiceDeps): Notifi
 			}
 
 			await deps.repository.create(build(room.host.id, draft, clock.now()));
+		},
+
+		async notifyModerators(draft, options = {}) {
+			const userIds = deps.listModeratorIds ? await deps.listModeratorIds() : [];
+			await notifyUsers(userIds, draft, options);
 		},
 
 		async notifyRoomMembers(roomId, draft, options = {}) {

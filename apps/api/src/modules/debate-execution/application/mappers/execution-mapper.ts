@@ -27,4 +27,6 @@ export const toSubmissionDto = ({ submission, author }: SubmissionWithAuthor): S
 	team: submission.team,
 	content: submission.content,
 	submittedAt: submission.submittedAt.toISOString(),
+	hiddenAt: submission.hiddenAt?.toISOString() ?? null,
+	hiddenReason: submission.hiddenReason,
 });

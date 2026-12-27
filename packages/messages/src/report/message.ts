@@ -1,6 +1,9 @@
 export const REPORT = {
 	title: "Report this debate",
 	description: "Flag arguments that break the community guidelines.",
+	target: "Target",
+	wholeDebate: "Whole debate",
+	submissionOption: (team: string, author: string) => `${team} · ${author}`,
 	category: "Category",
 	details: "Details",
 	detailsPlaceholder: "What happened? Include enough context for moderators.",

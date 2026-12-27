@@ -1,9 +1,14 @@
 import type { Report, ResolveReportInput } from "@app/api-contract";
 import { APPLICATION_ERROR_CODE, ApplicationError, type Clock, systemClock } from "@app/shared";
 import { assertCanTakeModerationAction } from "../../domain/permissions.ts";
-import { assertReportPending, resolutionToStatus } from "../../domain/report.ts";
+import {
+	assertReportPending,
+	assertSubmissionHidingAllowed,
+	normalizeResolutionNote,
+	resolutionToStatus,
+} from "../../domain/report.ts";
 import { toReportDto } from "../mappers/report-mapper.ts";
-import type { ReportRepository } from "../ports/report-repository.ts";
+import type { HideSubmissionPatch, ReportRepository } from "../ports/report-repository.ts";
 
 export type ResolveReportDeps = {
 	readonly reports: ReportRepository;
@@ -27,13 +32,40 @@ export const resolveReport = async (
 	assertReportPending(found.report.status);
 
 	const clock = deps.clock ?? systemClock;
-	const note = input.note && input.note.trim().length > 0 ? input.note.trim() : null;
+	const now = clock.now();
+	const note = normalizeResolutionNote(input.note);
+	const hideSubmission = input.hideSubmission === true;
+
+	let hidePatch: HideSubmissionPatch | null = null;
+
+	if (hideSubmission) {
+		assertSubmissionHidingAllowed({
+			status: input.status,
+			submissionId: found.submission?.id ?? null,
+			note,
+		});
+
+		if (!found.submission || !note) {
+			throw new ApplicationError(
+				APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND,
+				"Reported submission not found",
+			);
+		}
+
+		hidePatch = {
+			submissionId: found.submission.id,
+			hiddenById: actorId,
+			hiddenAt: now,
+			hiddenReason: note,
+		};
+	}
 
 	const resolved = await deps.reports.resolve(input.reportId, {
 		status: resolutionToStatus(input.status),
 		resolutionNote: note,
 		resolvedById: actorId,
-		resolvedAt: clock.now(),
+		resolvedAt: now,
+		hideSubmission: hidePatch,
 	});
 
 	return toReportDto(resolved);

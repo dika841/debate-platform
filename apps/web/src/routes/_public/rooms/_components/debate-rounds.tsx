@@ -13,6 +13,7 @@ import {
 	useVoteSummary,
 } from "@/libs/api/queries.ts";
 import { useSession } from "@/libs/auth/use-session.ts";
+import { UserLink } from "@/routes/_components/user-link.tsx";
 import { SubmissionForm } from "@/routes/_public/rooms/_components/submission-form.tsx";
 
 const statusVariant = (status: "PENDING" | "OPEN" | "VOTING" | "CLOSED") => {
@@ -242,10 +243,18 @@ export const DebateRounds = ({ room, viewerTeam }: DebateRoundsProps) => {
 
 						{ownSubmission ? (
 							<div className="rounded-md border border-border/70 p-3 text-sm">
-								<div className="mb-2 flex items-center gap-2">
+								<div className="mb-2 flex flex-wrap items-center gap-2">
 									<Badge variant="secondary">{ownSubmission.team}</Badge>
+									{ownSubmission.hiddenAt ? (
+										<Badge variant="destructive">{EXECUTION.hiddenByModerator}</Badge>
+									) : null}
 									<span className="font-medium">{EXECUTION.submitted}</span>
 								</div>
+								{ownSubmission.hiddenAt && ownSubmission.hiddenReason ? (
+									<p className="mb-2 text-xs text-muted-foreground">
+										{EXECUTION.hiddenReason}: {ownSubmission.hiddenReason}
+									</p>
+								) : null}
 								<p className="whitespace-pre-line text-muted-foreground">{ownSubmission.content}</p>
 							</div>
 						) : null}
@@ -257,17 +266,32 @@ export const DebateRounds = ({ room, viewerTeam }: DebateRoundsProps) => {
 								{submissionsQuery.data.items.map((submission) => (
 									<li
 										key={submission.id}
-										className="rounded-md border border-border/70 p-3 text-sm"
+										className={
+											submission.hiddenAt
+												? "rounded-md border border-dashed border-destructive/50 bg-muted/30 p-3 text-sm"
+												: "rounded-md border border-border/70 p-3 text-sm"
+										}
 									>
 										<div className="mb-2 flex flex-wrap items-center gap-2">
 											<Badge variant={submission.team === "PRO" ? "default" : "secondary"}>
 												{submission.team}
 											</Badge>
-											<span className="font-medium">{submission.author.displayName}</span>
-											{submission.author.username ? (
-												<span className="text-muted-foreground">@{submission.author.username}</span>
+											<span className="font-medium">
+												<UserLink
+													username={submission.author.username}
+													displayName={submission.author.displayName}
+													handle="space"
+												/>
+											</span>
+											{submission.hiddenAt ? (
+												<Badge variant="destructive">{EXECUTION.hiddenByModerator}</Badge>
 											) : null}
 										</div>
+										{submission.hiddenAt && submission.hiddenReason ? (
+											<p className="mb-2 text-xs text-muted-foreground">
+												{EXECUTION.hiddenReason}: {submission.hiddenReason}
+											</p>
+										) : null}
 										<p className="whitespace-pre-line text-muted-foreground">
 											{submission.content}
 										</p>

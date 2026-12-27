@@ -14,6 +14,13 @@ export type SubmissionRecord = {
 	readonly team: TeamSide;
 	readonly content: string;
 	readonly submittedAt: Date;
+	readonly hiddenAt: Date | null;
+	readonly hiddenReason: string | null;
+};
+
+export type ListSubmissionsOptions = {
+	readonly authorId?: string | null;
+	readonly includeHidden?: boolean;
 };
 
 export type SubmissionWithAuthor = {
@@ -35,6 +42,9 @@ export interface SubmissionRepository {
 	create(input: NewSubmission): Promise<SubmissionWithAuthor>;
 	findById(id: string): Promise<SubmissionWithAuthor | null>;
 	findByRoundAndAuthor(roundId: string, authorId: string): Promise<SubmissionWithAuthor | null>;
-	listByRound(roundId: string, authorId?: string | null): Promise<readonly SubmissionWithAuthor[]>;
+	listByRound(
+		roundId: string,
+		options?: ListSubmissionsOptions,
+	): Promise<readonly SubmissionWithAuthor[]>;
 	countByRound(roundId: string): Promise<number>;
 }

@@ -24,6 +24,7 @@ import { Route as PublicLoginIndexRouteImport } from './routes/_public/login/ind
 import { Route as PublicRegisterIndexRouteImport } from './routes/_public/register/index'
 import { Route as PublicResetPasswordIndexRouteImport } from './routes/_public/reset-password/index'
 import { Route as PublicRoomsRoomIdRouteImport } from './routes/_public/rooms/$roomId'
+import { Route as PublicUsersUsernameRouteImport } from './routes/_public/users/$username'
 import { Route as AuthenticatedRoomsRoomIdEditRouteImport } from './routes/_authenticated/rooms/$roomId/edit'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -103,6 +104,11 @@ const PublicRoomsRoomIdRoute = PublicRoomsRoomIdRouteImport.update({
   path: '/rooms/$roomId',
   getParentRoute: () => PublicRouteRoute,
 } as any)
+const PublicUsersUsernameRoute = PublicUsersUsernameRouteImport.update({
+  id: '/users/$username',
+  path: '/users/$username',
+  getParentRoute: () => PublicRouteRoute,
+} as any)
 const AuthenticatedRoomsRoomIdEditRoute =
   AuthenticatedRoomsRoomIdEditRouteImport.update({
     id: '/rooms/$roomId/edit',
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/health': typeof PublicHealthRoute
   '/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/rooms/$roomId': typeof PublicRoomsRoomIdRoute
+  '/users/$username': typeof PublicUsersUsernameRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
   '/rooms/': typeof AuthenticatedRoomsIndexRoute
   '/forgot-password/': typeof PublicForgotPasswordIndexRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/health': typeof PublicHealthRoute
   '/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/rooms/$roomId': typeof PublicRoomsRoomIdRoute
+  '/users/$username': typeof PublicUsersUsernameRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
   '/rooms': typeof AuthenticatedRoomsIndexRoute
   '/forgot-password': typeof PublicForgotPasswordIndexRoute
@@ -153,6 +161,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/_authenticated/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/_public/rooms/$roomId': typeof PublicRoomsRoomIdRoute
+  '/_public/users/$username': typeof PublicUsersUsernameRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
   '/_authenticated/rooms/': typeof AuthenticatedRoomsIndexRoute
   '/_public/forgot-password/': typeof PublicForgotPasswordIndexRoute
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/rooms/new'
     | '/rooms/$roomId'
+    | '/users/$username'
     | '/profile/'
     | '/rooms/'
     | '/forgot-password/'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/health'
     | '/rooms/new'
     | '/rooms/$roomId'
+    | '/users/$username'
     | '/profile'
     | '/rooms'
     | '/forgot-password'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/_authenticated/rooms/new'
     | '/_public/rooms/$roomId'
+    | '/_public/users/$username'
     | '/_authenticated/profile/'
     | '/_authenticated/rooms/'
     | '/_public/forgot-password/'
@@ -326,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicRoomsRoomIdRouteImport
       parentRoute: typeof PublicRouteRoute
     }
+    '/_public/users/$username': {
+      id: '/_public/users/$username'
+      path: '/users/$username'
+      fullPath: '/users/$username'
+      preLoaderRoute: typeof PublicUsersUsernameRouteImport
+      parentRoute: typeof PublicRouteRoute
+    }
     '/_authenticated/rooms/$roomId/edit': {
       id: '/_authenticated/rooms/$roomId/edit'
       path: '/rooms/$roomId/edit'
@@ -363,6 +382,7 @@ interface PublicRouteRouteChildren {
   PublicHealthRoute: typeof PublicHealthRoute
   PublicIndexRoute: typeof PublicIndexRoute
   PublicRoomsRoomIdRoute: typeof PublicRoomsRoomIdRoute
+  PublicUsersUsernameRoute: typeof PublicUsersUsernameRoute
   PublicForgotPasswordIndexRoute: typeof PublicForgotPasswordIndexRoute
   PublicLoginIndexRoute: typeof PublicLoginIndexRoute
   PublicRegisterIndexRoute: typeof PublicRegisterIndexRoute
@@ -373,6 +393,7 @@ const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicHealthRoute: PublicHealthRoute,
   PublicIndexRoute: PublicIndexRoute,
   PublicRoomsRoomIdRoute: PublicRoomsRoomIdRoute,
+  PublicUsersUsernameRoute: PublicUsersUsernameRoute,
   PublicForgotPasswordIndexRoute: PublicForgotPasswordIndexRoute,
   PublicLoginIndexRoute: PublicLoginIndexRoute,
   PublicRegisterIndexRoute: PublicRegisterIndexRoute,

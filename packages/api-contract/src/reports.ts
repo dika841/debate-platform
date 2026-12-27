@@ -1,5 +1,6 @@
 import { REPORT_CATEGORY, REPORT_RESOLUTION, REPORT_STATUS } from "@app/shared";
 import { z } from "zod";
+import { teamSideSchema } from "./memberships.ts";
 
 export const reportCategorySchema = z.enum([
 	REPORT_CATEGORY.HARASSMENT,
@@ -31,10 +32,22 @@ export const reportReporterSchema = z.object({
 	username: z.string().nullable(),
 });
 
+export const reportSubmissionSchema = z.object({
+	id: z.string(),
+	content: z.string(),
+	team: teamSideSchema,
+	roundNumber: z.number().int().positive(),
+	submittedAt: z.string(),
+	hiddenAt: z.string().nullable(),
+	hiddenReason: z.string().nullable(),
+	author: reportReporterSchema,
+});
+
 export const reportSchema = z.object({
 	id: z.string(),
 	room: reportRoomSchema,
 	submissionId: z.string().nullable(),
+	submission: reportSubmissionSchema.nullable(),
 	category: reportCategorySchema,
 	details: z.string(),
 	status: reportStatusSchema,
@@ -66,10 +79,12 @@ export const resolveReportInputSchema = z.object({
 	reportId: z.string().min(1),
 	status: reportResolutionSchema,
 	note: z.string().trim().max(1000).optional(),
+	hideSubmission: z.boolean().optional(),
 });
 
 export type ReportCategoryValue = z.infer<typeof reportCategorySchema>;
 export type ReportStatusValue = z.infer<typeof reportStatusSchema>;
+export type ReportSubmission = z.infer<typeof reportSubmissionSchema>;
 export type Report = z.infer<typeof reportSchema>;
 export type CreateReportInput = z.infer<typeof createReportInputSchema>;
 export type ListReportsInput = z.input<typeof listReportsInputSchema>;

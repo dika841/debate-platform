@@ -4,6 +4,7 @@ import { ROOM } from "@app/messages";
 import { Link } from "@tanstack/react-router";
 import { match } from "ts-pattern";
 import { RoomStatusBadge } from "@/routes/_components/room-status-badge.tsx";
+import { UserLink } from "@/routes/_components/user-link.tsx";
 
 const accentFor = (status: Room["status"]) =>
 	match(status)
@@ -34,8 +35,7 @@ export const RoomCard = ({ room }: { room: Room }) => (
 			<p className="flex flex-wrap items-baseline gap-x-1.5">
 				<span className="font-mono text-[10px] tracking-[0.12em] uppercase">{ROOM.host}</span>
 				<span className="text-xs text-foreground">
-					{room.host.displayName}
-					{room.host.username ? ` (@${room.host.username})` : ""}
+					<UserLink username={room.host.username} displayName={room.host.displayName} />
 				</span>
 			</p>
 			<p className="font-mono text-[10px] tracking-[0.12em]">

@@ -200,8 +200,29 @@ result and moves the room to `COMPLETED`.
 Reports can target a room or one of its submissions. The moderation queue is
 readable with `MODERATION_REVIEW` and resolvable with `MODERATION_ACTION`; the
 roles package keeps those capabilities separate, and a resolved report cannot
-be resolved again. Room pages expose the results panel and report form, while
-`/moderation` is the protected queue.
+be resolved again. Resolving with hiding marks the submission's `hidden_at`,
+`hidden_by_id` and `hidden_reason` in the same transaction and notifies
+moderators on report creation. Room pages expose the results panel and report
+form, while `/moderation` is the protected queue.
+
+M9 adds public profiles to the identity context:
+
+```text
+apps/api/src/modules/identity/
+├── domain/public-profile.ts          public room status/limit policy
+├── application/
+│   ├── ports/public-profile-repository.ts
+│   ├── use-cases/get-public-profile.ts
+│   └── mappers/public-profile-mapper.ts
+└── infrastructure/persistence/drizzle-public-profile-repository.ts
+```
+
+`users.getPublicProfile` is an anonymous-read RPC keyed by username. It returns
+profile fields, activity counts, recent hosted/joined public rooms and recent
+arguments from closed rounds. Hidden submissions and non-public rooms
+(`DRAFT`, `CANCELLED`) are filtered in SQL; the web route
+`/_public/users/$username` renders the profile and names across room, roster,
+moderation and submission views link to it.
 
 ## Hardening
 

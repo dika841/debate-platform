@@ -8,6 +8,7 @@ export { MEMBERSHIP } from "./membership/message.ts";
 export { MODERATION } from "./moderation/message.ts";
 export { NAV } from "./nav/message.ts";
 export { NOTIFICATION } from "./notification/message.ts";
+export { PROFILE } from "./profile/message.ts";
 export { REPORT } from "./report/message.ts";
 export { RESULTS } from "./results/message.ts";
 export { ROOM } from "./room/message.ts";

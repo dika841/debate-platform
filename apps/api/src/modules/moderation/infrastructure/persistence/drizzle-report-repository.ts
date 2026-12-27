@@ -1,7 +1,22 @@
 import type { Database } from "@app/database";
-import { contentReports, debateRooms, userProfiles, users } from "@app/database/schema";
-import type { ReportCategory, ReportStatus } from "@app/shared";
-import { and, desc, eq, lt, or, type SQL } from "drizzle-orm";
+import {
+	contentReports,
+	debateRooms,
+	debateRounds,
+	roundSubmissions,
+	userProfiles,
+	users,
+} from "@app/database/schema";
+import {
+	APPLICATION_ERROR_CODE,
+	ApplicationError,
+	type ReportCategory,
+	REPORT_STATUS,
+	type ReportStatus,
+	type TeamSide,
+} from "@app/shared";
+import { and, desc, eq, isNull, lt, or, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { decodeCursor, encodeCursor } from "#/platform/persistence/cursor.ts";
 import type {
 	NewReport,
@@ -11,6 +26,9 @@ import type {
 	ReportWithRelations,
 	ResolveReportPatch,
 } from "../../application/ports/report-repository.ts";
+
+const submissionAuthor = alias(users, "submission_author");
+const submissionAuthorProfile = alias(userProfiles, "submission_author_profile");
 
 type ReportRow = {
 	id: string;
@@ -29,6 +47,16 @@ type ReportRow = {
 	reporterName: string;
 	reporterDisplayName: string | null;
 	reporterUsername: string | null;
+	submissionContent: string | null;
+	submissionTeam: string | null;
+	submissionRoundNumber: number | null;
+	submissionSubmittedAt: Date | null;
+	submissionHiddenAt: Date | null;
+	submissionHiddenReason: string | null;
+	submissionAuthorId: string | null;
+	submissionAuthorName: string | null;
+	submissionAuthorDisplayName: string | null;
+	submissionAuthorUsername: string | null;
 };
 
 const reportSelection = {
@@ -48,6 +76,16 @@ const reportSelection = {
 	reporterName: users.name,
 	reporterDisplayName: userProfiles.displayName,
 	reporterUsername: userProfiles.username,
+	submissionContent: roundSubmissions.content,
+	submissionTeam: roundSubmissions.team,
+	submissionRoundNumber: debateRounds.roundNumber,
+	submissionSubmittedAt: roundSubmissions.submittedAt,
+	submissionHiddenAt: roundSubmissions.hiddenAt,
+	submissionHiddenReason: roundSubmissions.hiddenReason,
+	submissionAuthorId: roundSubmissions.authorId,
+	submissionAuthorName: submissionAuthor.name,
+	submissionAuthorDisplayName: submissionAuthorProfile.displayName,
+	submissionAuthorUsername: submissionAuthorProfile.username,
 };
 
 const rowToReport = (row: ReportRow): ReportWithRelations => ({
@@ -71,6 +109,29 @@ const rowToReport = (row: ReportRow): ReportWithRelations => ({
 		displayName: row.reporterDisplayName ?? row.reporterName,
 		username: row.reporterUsername,
 	},
+	submission:
+		row.submissionId &&
+		row.submissionContent !== null &&
+		row.submissionTeam !== null &&
+		row.submissionRoundNumber !== null &&
+		row.submissionSubmittedAt !== null &&
+		row.submissionAuthorId !== null &&
+		row.submissionAuthorName !== null
+			? {
+					id: row.submissionId,
+					content: row.submissionContent,
+					team: row.submissionTeam as TeamSide,
+					roundNumber: row.submissionRoundNumber,
+					submittedAt: row.submissionSubmittedAt,
+					hiddenAt: row.submissionHiddenAt,
+					hiddenReason: row.submissionHiddenReason,
+					author: {
+						id: row.submissionAuthorId,
+						displayName: row.submissionAuthorDisplayName ?? row.submissionAuthorName,
+						username: row.submissionAuthorUsername,
+					},
+				}
+			: null,
 });
 
 export const createDrizzleReportRepository = (db: Database): ReportRepository => {
@@ -81,6 +142,10 @@ export const createDrizzleReportRepository = (db: Database): ReportRepository =>
 			.innerJoin(debateRooms, eq(contentReports.roomId, debateRooms.id))
 			.innerJoin(users, eq(contentReports.reporterId, users.id))
 			.leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+			.leftJoin(roundSubmissions, eq(contentReports.submissionId, roundSubmissions.id))
+			.leftJoin(debateRounds, eq(roundSubmissions.roundId, debateRounds.id))
+			.leftJoin(submissionAuthor, eq(roundSubmissions.authorId, submissionAuthor.id))
+			.leftJoin(submissionAuthorProfile, eq(submissionAuthorProfile.userId, submissionAuthor.id))
 			.where(eq(contentReports.id, id))
 			.limit(1);
 
@@ -136,6 +201,10 @@ export const createDrizzleReportRepository = (db: Database): ReportRepository =>
 				.innerJoin(debateRooms, eq(contentReports.roomId, debateRooms.id))
 				.innerJoin(users, eq(contentReports.reporterId, users.id))
 				.leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+				.leftJoin(roundSubmissions, eq(contentReports.submissionId, roundSubmissions.id))
+				.leftJoin(debateRounds, eq(roundSubmissions.roundId, debateRounds.id))
+				.leftJoin(submissionAuthor, eq(roundSubmissions.authorId, submissionAuthor.id))
+				.leftJoin(submissionAuthorProfile, eq(submissionAuthorProfile.userId, submissionAuthor.id))
 				.where(conditions.length > 0 ? and(...conditions) : undefined)
 				.orderBy(desc(contentReports.createdAt), desc(contentReports.id))
 				.limit(filter.limit + 1);
@@ -158,21 +227,42 @@ export const createDrizzleReportRepository = (db: Database): ReportRepository =>
 		},
 
 		async resolve(id: string, patch: ResolveReportPatch) {
-			const [updated] = await db
-				.update(contentReports)
-				.set({
-					status: patch.status,
-					resolutionNote: patch.resolutionNote,
-					resolvedById: patch.resolvedById,
-					resolvedAt: patch.resolvedAt,
-					updatedAt: patch.resolvedAt,
-				})
-				.where(eq(contentReports.id, id))
-				.returning({ id: contentReports.id });
+			await db.transaction(async (tx) => {
+				const [updated] = await tx
+					.update(contentReports)
+					.set({
+						status: patch.status,
+						resolutionNote: patch.resolutionNote,
+						resolvedById: patch.resolvedById,
+						resolvedAt: patch.resolvedAt,
+						updatedAt: patch.resolvedAt,
+					})
+					.where(and(eq(contentReports.id, id), eq(contentReports.status, REPORT_STATUS.PENDING)))
+					.returning({ id: contentReports.id });
 
-			if (!updated) {
-				throw new Error("Report not found");
-			}
+				if (!updated) {
+					throw new ApplicationError(
+						APPLICATION_ERROR_CODE.CONFLICT,
+						"Report is no longer pending",
+					);
+				}
+
+				if (patch.hideSubmission) {
+					await tx
+						.update(roundSubmissions)
+						.set({
+							hiddenAt: patch.hideSubmission.hiddenAt,
+							hiddenById: patch.hideSubmission.hiddenById,
+							hiddenReason: patch.hideSubmission.hiddenReason,
+						})
+						.where(
+							and(
+								eq(roundSubmissions.id, patch.hideSubmission.submissionId),
+								isNull(roundSubmissions.hiddenAt),
+							),
+						);
+				}
+			});
 
 			const result = await findById(id);
 

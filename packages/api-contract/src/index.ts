@@ -33,7 +33,12 @@ import {
 	updateRoomInputSchema,
 } from "./rooms.ts";
 import { getSessionOutputSchema } from "./session.ts";
-import { updateProfileInputSchema, userProfileSchema } from "./users.ts";
+import {
+	publicProfileInputSchema,
+	publicProfileSchema,
+	updateProfileInputSchema,
+	userProfileSchema,
+} from "./users.ts";
 import { castVoteInputSchema, voteSummaryInputSchema, voteSummarySchema } from "./voting.ts";
 import {
 	finalizeRoomInputSchema,
@@ -69,6 +74,7 @@ export const contract = {
 	users: {
 		getProfile: oc.output(userProfileSchema),
 		updateProfile: oc.input(updateProfileInputSchema).output(userProfileSchema),
+		getPublicProfile: oc.input(publicProfileInputSchema).output(publicProfileSchema),
 	},
 	rooms: {
 		list: oc.input(listRoomsInputSchema).output(listRoomsOutputSchema),

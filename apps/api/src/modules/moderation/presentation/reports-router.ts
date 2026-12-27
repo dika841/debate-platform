@@ -27,7 +27,21 @@ export const reportsRouter = {
 		const userId = requireUserId(context);
 
 		try {
-			return await createReport(depsFrom(context), userId, input);
+			const report = await createReport(depsFrom(context), userId, input);
+
+			await safeNotify(
+				notificationServiceFor(context.db).notifyModerators(
+					{
+						type: NOTIFICATION_TYPE.REPORT_CREATED,
+						title: "New report",
+						body: `A ${report.category.toLowerCase().replaceAll("_", " ")} report was submitted for "${report.room.title}".`,
+						roomId: report.room.id,
+					},
+					{ excludeUserId: userId },
+				),
+			);
+
+			return report;
 		} catch (error) {
 			return toOrpcError(error);
 		}
@@ -70,7 +84,12 @@ export const reportsRouter = {
 					action: "report.resolve",
 					entityType: "report",
 					entityId: report.id,
-					metadata: { status: report.status, roomId: report.room.id },
+					metadata: {
+						status: report.status,
+						roomId: report.room.id,
+						submissionId: report.submissionId,
+						hideSubmission: input.hideSubmission === true,
+					},
 				}),
 			);
 

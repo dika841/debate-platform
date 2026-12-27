@@ -106,6 +106,8 @@ const submissionFor = (id: string, authorId: string, team: TeamSide): Submission
 		team,
 		content: CONTENT,
 		submittedAt: new Date("2026-04-01T09:30:00.000Z"),
+		hiddenAt: null,
+		hiddenReason: null,
 	},
 	author: { id: authorId, displayName: authorId, username: authorId },
 });
@@ -201,6 +203,8 @@ const createHarness = (
 					team: input.team,
 					content: input.content,
 					submittedAt: input.submittedAt,
+					hiddenAt: null,
+					hiddenReason: null,
 				},
 				author: {
 					id: input.authorId,
@@ -217,11 +221,12 @@ const createHarness = (
 			submissions.find(
 				(entry) => entry.submission.roundId === roundId && entry.submission.authorId === authorId,
 			) ?? null,
-		listByRound: async (roundId, authorId) =>
+		listByRound: async (roundId, options = {}) =>
 			submissions.filter(
 				(entry) =>
 					entry.submission.roundId === roundId &&
-					(!authorId || entry.submission.authorId === authorId),
+					(!options.authorId || entry.submission.authorId === options.authorId) &&
+					(options.includeHidden === true || entry.submission.hiddenAt === null),
 			),
 		countByRound: async (roundId) =>
 			submissions.filter((entry) => entry.submission.roundId === roundId).length,
@@ -428,6 +433,39 @@ describe("debate execution use cases", () => {
 
 		const result = await listSubmissions(harness.deps, null, "round-1");
 		expect(result.items).toHaveLength(2);
+	});
+
+	it("excludes hidden submissions from public listings but keeps them for hosts and moderators", async () => {
+		const hidden = submissionFor("submission-1", "user-1", TEAM_SIDE.PRO);
+		const harness = createHarness({
+			room: roomWith({ status: ROOM_STATUS.IN_PROGRESS }),
+			rounds: [roundRecord(1, ROUND_STATUS.CLOSED, new Date("2026-04-01T10:30:00.000Z"), 2)],
+			submissions: [
+				{
+					...hidden,
+					submission: {
+						...hidden.submission,
+						hiddenAt: new Date("2026-04-01T10:35:00.000Z"),
+						hiddenReason: "Off-topic spam",
+					},
+				},
+				submissionFor("submission-2", "user-2", TEAM_SIDE.CONTRA),
+			],
+		});
+
+		const anonymous = await listSubmissions(harness.deps, null, "round-1");
+		expect(anonymous.items.map((item) => item.id)).toEqual(["submission-2"]);
+
+		const author = await listSubmissions(harness.deps, "user-1", "round-1");
+		expect(author.items.map((item) => item.id)).toEqual(["submission-1", "submission-2"]);
+		expect(author.items[0]?.hiddenReason).toBe("Off-topic spam");
+
+		const host = await listSubmissions(harness.deps, HOST_ID, "round-1");
+		expect(host.items).toHaveLength(2);
+		expect(host.items.find((item) => item.id === "submission-1")?.hiddenAt).not.toBeNull();
+
+		const moderator = await listSubmissions(harness.deps, "mod-1", "round-1", "MODERATOR");
+		expect(moderator.items).toHaveLength(2);
 	});
 
 	it("lists rounds with an effective status after the submission deadline", async () => {

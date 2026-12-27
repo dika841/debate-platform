@@ -193,8 +193,8 @@ Live deploy requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, a Neon
   forms, and a public room detail page
 - Unit, contract and Playwright coverage for create/edit/publish/cancel flows
 
-Domain modules (membership, assignment, execution, voting, results, moderation)
-follow in M3–M7 as vertical slices.
+Domain modules (membership, assignment, execution, voting, results, moderation,
+public profiles) follow as M3–M9 vertical slices.
 
 ## M3 scope (membership)
 
@@ -271,6 +271,34 @@ follow in M3–M7 as vertical slices.
 
 All planned domain slices (M2–M7) are now implemented.
 
+## M8 scope (moderation actions)
+
+- Submission-level moderation metadata: `hidden_at`, `hidden_by_id` and
+  `hidden_reason` on `round_submissions`
+- `reports.resolve` can optionally hide the attached submission when the report
+  is actioned; a resolution note is required and the action is audited
+- Report queue shows the reported submission content, team, round, author and
+  hidden state; replying moderators receive a `REPORT_CREATED` notification
+- Hidden submissions are excluded from public listings and profile activity;
+  authors still see their own hidden argument with the moderation reason, while
+  hosts, moderators and admins retain full visibility
+- Report form supports targeting the whole debate or a specific visible
+  submission
+- Migration, unit, contract, HTTP integration and Playwright coverage for the
+  hide action and visibility rules
+
+## M9 scope (public profiles)
+
+- `users.getPublicProfile` returns handle, display name, bio, avatar, join date,
+  aggregate activity counts, recent public hosted/joined debates and recent
+  arguments from closed rounds
+- Draft, cancelled and hidden content is excluded from public profiles; only
+  published, in-progress and completed rooms are listed
+- Every host, member, author and reporter name links to `/users/$username`
+- The account profile page links to the viewer's own public profile
+- Migration index for author argument lookups, unit, contract, HTTP integration
+  and Playwright coverage for public profile data and navigation
+
 ## Hardening
 
 ### Rate limits
@@ -340,6 +368,10 @@ All planned domain slices (M2–M7) are now implemented.
 
 - `/api/me/export` returns the authenticated user's profile, hosted rooms,
   memberships, submissions, votes, reports and notifications as JSON.
+- Public profiles (`users.getPublicProfile`) require no session and expose only
+  public rooms (`PUBLISHED`, `IN_PROGRESS`, `COMPLETED`) plus non-hidden
+  arguments from closed rounds; no email or account identifiers beyond the
+  public handle are returned.
 - Account deletion is self-service with password confirmation; foreign keys
   cascade owned data.
 - Worker retention defaults: read notifications 90 days, resolved reports 365
@@ -396,9 +428,9 @@ pnpm --filter @app/web-e2e exec playwright install chromium
 pnpm --filter @app/web-e2e test:e2e
 ```
 
-The API integration suite exercises health, auth/session, profiles, rooms,
-membership, assignments, execution, voting, results, notifications, moderation,
-audit and privacy export over real HTTP. It is skipped when `DATABASE_URL` is
+The API integration suite exercises health, auth/session, profiles, public
+profiles, rooms, membership, assignments, execution, voting, results,
+notifications, moderation, audit and privacy export over real HTTP. It is skipped when `DATABASE_URL` is
 not set.
 
 Playwright reuses a running API/web server when available. Set `E2E_BASE_URL` to

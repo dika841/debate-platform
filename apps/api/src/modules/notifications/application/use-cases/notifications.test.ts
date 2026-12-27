@@ -182,6 +182,33 @@ describe("notification service", () => {
 		expect(harness.items.map((item) => item.userId)).toEqual(["user-2", "user-3"]);
 	});
 
+	it("notifies moderators while excluding the actor", async () => {
+		const harness = createRepository();
+		const service = createNotificationService({
+			repository: harness.repository,
+			rooms: {} as unknown as RoomRepository,
+			memberships: {} as unknown as MembershipRepository,
+			listModeratorIds: async () => ["mod-1", "admin-1", "reporter-1"],
+			clock,
+			generateId: (() => {
+				let count = 0;
+				return () => `notification-${++count}`;
+			})(),
+		});
+
+		await service.notifyModerators(
+			{
+				type: NOTIFICATION_TYPE.REPORT_CREATED,
+				title: "New report",
+				body: "A spam report was submitted.",
+				roomId: "room-1",
+			},
+			{ excludeUserId: "reporter-1" },
+		);
+
+		expect(harness.items.map((item) => item.userId)).toEqual(["mod-1", "admin-1"]);
+	});
+
 	it("notifies the room host", async () => {
 		const harness = createRepository();
 		const rooms = {

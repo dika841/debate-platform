@@ -16,6 +16,8 @@ const submission = {
 	team: "PRO" as const,
 	content: "x".repeat(SUBMISSION_CONTENT_MIN),
 	submittedAt: "2026-04-01T10:00:00.000Z",
+	hiddenAt: null,
+	hiddenReason: null,
 };
 
 describe("execution contract", () => {

@@ -201,11 +201,15 @@ export const roundSubmissions = pgTable(
 		team: text("team").notNull(),
 		content: text("content").notNull(),
 		submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+		hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+		hiddenById: text("hidden_by_id").references(() => users.id, { onDelete: "set null" }),
+		hiddenReason: varchar("hidden_reason", { length: 1000 }),
 	},
 	(table) => [
 		uniqueIndex("uq_round_submissions_round_author").on(table.roundId, table.authorId),
 		index("idx_round_submissions_round").on(table.roundId),
 		index("idx_round_submissions_room").on(table.roomId),
+		index("idx_round_submissions_author_submitted").on(table.authorId, table.submittedAt),
 	],
 );
 

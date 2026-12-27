@@ -71,6 +71,20 @@
       "when": 1794146076196,
       "tag": "0009_careful_justice",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798345903297,
+      "tag": "0010_volatile_gorilla_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798347211483,
+      "tag": "0011_odd_terrax",
+      "breakpoints": true
     }
   ]
 }

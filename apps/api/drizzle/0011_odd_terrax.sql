@@ -1,0 +1,1 @@
+CREATE INDEX "idx_round_submissions_author_submitted" ON "round_submissions" USING btree ("author_id","submitted_at");

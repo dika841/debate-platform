@@ -1,7 +1,7 @@
 import type { Database } from "@app/database";
 import { roundSubmissions, userProfiles, users } from "@app/database/schema";
 import type { TeamSide } from "@app/shared";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type {
 	NewSubmission,
 	SubmissionRepository,
@@ -16,6 +16,8 @@ type SubmissionRow = {
 	team: string;
 	content: string;
 	submittedAt: Date;
+	hiddenAt: Date | null;
+	hiddenReason: string | null;
 	name: string;
 	displayName: string | null;
 	username: string | null;
@@ -29,6 +31,8 @@ const submissionSelection = {
 	team: roundSubmissions.team,
 	content: roundSubmissions.content,
 	submittedAt: roundSubmissions.submittedAt,
+	hiddenAt: roundSubmissions.hiddenAt,
+	hiddenReason: roundSubmissions.hiddenReason,
 	name: users.name,
 	displayName: userProfiles.displayName,
 	username: userProfiles.username,
@@ -43,6 +47,8 @@ const rowToSubmission = (row: SubmissionRow): SubmissionWithAuthor => ({
 		team: row.team as TeamSide,
 		content: row.content,
 		submittedAt: row.submittedAt,
+		hiddenAt: row.hiddenAt,
+		hiddenReason: row.hiddenReason,
 	},
 	author: {
 		id: row.authorId,
@@ -99,11 +105,15 @@ export const createDrizzleSubmissionRepository = (db: Database): SubmissionRepos
 			return row ? rowToSubmission(row) : null;
 		},
 
-		async listByRound(roundId, authorId) {
+		async listByRound(roundId, options = {}) {
 			const conditions = [eq(roundSubmissions.roundId, roundId)];
 
-			if (authorId) {
-				conditions.push(eq(roundSubmissions.authorId, authorId));
+			if (options.authorId) {
+				conditions.push(eq(roundSubmissions.authorId, options.authorId));
+			}
+
+			if (!options.includeHidden) {
+				conditions.push(isNull(roundSubmissions.hiddenAt));
 			}
 
 			const rows = await db

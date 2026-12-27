@@ -5,7 +5,9 @@ import { FieldError, hasFieldError } from "@app/components/ui/field-error";
 import { Input } from "@app/components/ui/input";
 import { Label } from "@app/components/ui/label";
 import { Textarea } from "@app/components/ui/textarea";
+import { PROFILE } from "@app/messages";
 import { useForm } from "@tanstack/react-form";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { profileFormSchema, type ProfileFormInput } from "@/libs/auth/account-schema.ts";
 import { useUpdateProfile } from "@/libs/api/queries.ts";
@@ -55,8 +57,19 @@ export const ProfileForm = ({ profile }: { profile: UserProfile }) => {
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Profile</CardTitle>
-				<CardDescription>How other people see you across debate rooms.</CardDescription>
+				<div className="flex flex-wrap items-start justify-between gap-3">
+					<div className="space-y-1">
+						<CardTitle>Profile</CardTitle>
+						<CardDescription>How other people see you across debate rooms.</CardDescription>
+					</div>
+					{profile.profile.username ? (
+						<Button size="sm" variant="outline" asChild>
+							<Link to="/users/$username" params={{ username: profile.profile.username }}>
+								{PROFILE.viewPublic}
+							</Link>
+						</Button>
+					) : null}
+				</div>
 			</CardHeader>
 			<CardContent>
 				<form

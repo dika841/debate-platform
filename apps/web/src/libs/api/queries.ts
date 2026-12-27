@@ -30,6 +30,12 @@ export const useHealth = () => useQuery(orpc.health.check.queryOptions());
 
 export const useProfile = () => useQuery(orpc.users.getProfile.queryOptions());
 
+export const usePublicProfile = (username: string) =>
+	useQuery({
+		...orpc.users.getPublicProfile.queryOptions({ input: { username } }),
+		enabled: username.length > 0,
+	});
+
 type RoomsFeedInput = Omit<ListRoomsInput, "cursor">;
 
 /**

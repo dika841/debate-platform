@@ -1,4 +1,6 @@
+import { ROOM_STATUS } from "@app/shared";
 import { z } from "zod";
+import { membershipRoleSchema, teamSideSchema } from "./memberships.ts";
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 
@@ -31,5 +33,63 @@ export const updateProfileInputSchema = z.object({
 	avatarUrl: z.string().url().max(2048).nullable().optional(),
 });
 
+export const publicProfileRoomStatusSchema = z.enum([
+	ROOM_STATUS.PUBLISHED,
+	ROOM_STATUS.IN_PROGRESS,
+	ROOM_STATUS.COMPLETED,
+]);
+
+export const publicProfileRoomSchema = z.object({
+	id: z.string(),
+	title: z.string(),
+	motion: z.string(),
+	status: publicProfileRoomStatusSchema,
+	publishedAt: z.string().nullable(),
+});
+
+export const publicProfileJoinedRoomSchema = publicProfileRoomSchema.extend({
+	role: membershipRoleSchema,
+	team: teamSideSchema.nullable(),
+	joinedAt: z.string(),
+});
+
+export const publicProfileArgumentSchema = z.object({
+	id: z.string(),
+	room: z.object({ id: z.string(), title: z.string() }),
+	roundNumber: z.number().int().positive(),
+	team: teamSideSchema,
+	content: z.string(),
+	submittedAt: z.string(),
+});
+
+export const publicProfileStatsSchema = z.object({
+	hosted: z.number().int().nonnegative(),
+	joined: z.number().int().nonnegative(),
+	arguments: z.number().int().nonnegative(),
+});
+
+export const publicProfileSchema = z.object({
+	id: z.string(),
+	username: z.string(),
+	displayName: z.string(),
+	bio: z.string().nullable(),
+	avatarUrl: z.string().nullable(),
+	joinedAt: z.string(),
+	stats: publicProfileStatsSchema,
+	hostedRooms: z.array(publicProfileRoomSchema),
+	joinedRooms: z.array(publicProfileJoinedRoomSchema),
+	arguments: z.array(publicProfileArgumentSchema),
+});
+
+export const publicProfileInputSchema = z.object({
+	username: z
+		.string()
+		.trim()
+		.toLowerCase()
+		.regex(USERNAME_PATTERN, "Username must be 3-30 characters: a-z, 0-9, underscore"),
+});
+
 export type UserProfile = z.infer<typeof userProfileSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+export type PublicProfileInput = z.infer<typeof publicProfileInputSchema>;
+export type PublicProfile = z.infer<typeof publicProfileSchema>;

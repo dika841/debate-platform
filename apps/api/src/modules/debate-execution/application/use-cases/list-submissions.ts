@@ -1,4 +1,5 @@
 import type { ListSubmissionsResult } from "@app/api-contract";
+import { ROLE } from "@app/permissions";
 import {
 	APPLICATION_ERROR_CODE,
 	ApplicationError,
@@ -27,6 +28,7 @@ export const listSubmissions = async (
 	deps: ListSubmissionsDeps,
 	actorId: string | null,
 	roundId: string,
+	actorRole: string | null = null,
 ): Promise<ListSubmissionsResult> => {
 	const round = await deps.rounds.findById(roundId);
 
@@ -48,12 +50,21 @@ export const listSubmissions = async (
 
 	const closed = effectiveRoundStatus(round, now) === ROUND_STATUS.CLOSED;
 	const host = room.room.hostId === actorId;
+	const reviewer = actorRole === ROLE.MODERATOR || actorRole === ROLE.ADMIN;
 
 	if (!closed && actorId === null) {
 		return { items: [] };
 	}
 
-	const items = await deps.submissions.listByRound(roundId, closed || host ? null : actorId);
+	const authorFilter = closed || host || reviewer ? null : actorId;
+	const items = await deps.submissions.listByRound(roundId, {
+		authorId: authorFilter,
+		includeHidden: true,
+	});
+	const visible = items.filter(
+		({ submission }) =>
+			host || reviewer || submission.hiddenAt === null || submission.authorId === actorId,
+	);
 
-	return { items: items.map(toSubmissionDto) };
+	return { items: visible.map(toSubmissionDto) };
 };

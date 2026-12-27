@@ -153,6 +153,7 @@ export const submissionsRouter = {
 				depsFrom(context),
 				context.session?.userId ?? null,
 				input.roundId,
+				context.session?.user.role ?? null,
 			);
 		} catch (error) {
 			return toOrpcError(error);

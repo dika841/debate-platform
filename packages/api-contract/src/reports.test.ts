@@ -10,6 +10,7 @@ const report = {
 	id: "report-1",
 	room: { id: "room-1", title: "Climate debate" },
 	submissionId: null,
+	submission: null,
 	category: "HARASSMENT" as const,
 	details: "This argument targets a person instead of the motion.",
 	status: "PENDING" as const,
@@ -50,6 +51,36 @@ describe("reports contract", () => {
 				note: "Handled",
 			}).status,
 		).toBe("ACTIONED");
+	});
+
+	it("accepts a report payload with a reported submission", () => {
+		const parsed = reportSchema.parse({
+			...report,
+			submissionId: "submission-1",
+			submission: {
+				id: "submission-1",
+				content: "A reported argument.",
+				team: "PRO",
+				roundNumber: 1,
+				submittedAt: "2026-04-01T10:00:00.000Z",
+				hiddenAt: null,
+				hiddenReason: null,
+				author: { id: "user-2", displayName: "Member", username: "member" },
+			},
+		});
+
+		expect(parsed.submission?.team).toBe("PRO");
+	});
+
+	it("accepts hiding a submission when resolving a report", () => {
+		const parsed = resolveReportInputSchema.parse({
+			reportId: "report-1",
+			status: "ACTIONED",
+			note: "Off-topic",
+			hideSubmission: true,
+		});
+
+		expect(parsed.hideSubmission).toBe(true);
 	});
 
 	it("rejects resolving into PENDING", () => {

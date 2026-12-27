@@ -71,6 +71,8 @@ const createHarness = () => {
 							team: "PRO",
 							content: "x",
 							submittedAt: new Date(),
+							hiddenAt: null,
+							hiddenReason: null,
 						},
 						author: { id: "user-2", displayName: "Member", username: "member" },
 					}
@@ -99,6 +101,18 @@ const createHarness = () => {
 				},
 				room: { id: "room-1", title: "Climate debate" },
 				reporter: { id: input.reporterId, displayName: "Reporter", username: "reporter" },
+				submission: input.submissionId
+					? {
+							id: "submission-1",
+							content: "Reported argument content",
+							team: "PRO",
+							roundNumber: 1,
+							submittedAt: new Date("2026-04-01T09:30:00.000Z"),
+							hiddenAt: null,
+							hiddenReason: null,
+							author: { id: "user-2", displayName: "Member", username: "member" },
+						}
+					: null,
 			};
 			reports.push(created);
 			return created;
@@ -122,6 +136,14 @@ const createHarness = () => {
 					resolvedById: patch.resolvedById,
 					resolvedAt: patch.resolvedAt,
 				},
+				submission:
+					found.submission && patch.hideSubmission
+						? {
+								...found.submission,
+								hiddenAt: patch.hideSubmission.hiddenAt,
+								hiddenReason: patch.hideSubmission.hiddenReason,
+							}
+						: found.submission,
 			};
 
 			reports[index] = updated;
@@ -162,6 +184,7 @@ describe("moderation use cases", () => {
 
 		expect(report.status).toBe(REPORT_STATUS.PENDING);
 		expect(report.reporter.id).toBe(REPORTER_ID);
+		expect(report.submission).toBeNull();
 	});
 
 	it("creates a submission report only for the same room", async () => {
@@ -175,6 +198,12 @@ describe("moderation use cases", () => {
 		});
 
 		expect(report.submissionId).toBe("submission-1");
+		expect(report.submission).toMatchObject({
+			content: "Reported argument content",
+			team: "PRO",
+			roundNumber: 1,
+			author: { displayName: "Member" },
+		});
 	});
 
 	it("rejects invalid details", async () => {
@@ -203,6 +232,7 @@ describe("moderation use cases", () => {
 
 		const result = await listReports({ reports: harness.deps.reports }, "MODERATOR", {});
 		expect(result.items).toHaveLength(1);
+		expect(result.items[0]?.submission).toBeNull();
 	});
 
 	it("requires action permission to resolve and rejects double resolution", async () => {
@@ -239,5 +269,79 @@ describe("moderation use cases", () => {
 				{ reportId: "generated-1", status: "DISMISSED" },
 			),
 		).rejects.toMatchObject({ code: "INVALID_REPORT_STATE" });
+	});
+
+	it("hides the reported submission when resolving an actioned submission report", async () => {
+		const harness = createHarness();
+		await createReport(harness.deps, REPORTER_ID, {
+			roomId: "room-1",
+			submissionId: "submission-1",
+			category: "OFF_TOPIC",
+			details: "The argument never addresses the motion being debated.",
+		});
+
+		const resolved = await resolveReport(
+			{ reports: harness.deps.reports, clock: harness.deps.clock },
+			"admin-1",
+			"ADMIN",
+			{
+				reportId: "generated-1",
+				status: "ACTIONED",
+				note: "Off-topic argument hidden from the round.",
+				hideSubmission: true,
+			},
+		);
+
+		expect(resolved.submission?.hiddenAt).toBe("2026-04-01T12:00:00.000Z");
+		expect(resolved.resolutionNote).toBe("Off-topic argument hidden from the round.");
+	});
+
+	it("requires a note and an attached submission before hiding", async () => {
+		const harness = createHarness();
+		await createReport(harness.deps, REPORTER_ID, {
+			roomId: "room-1",
+			category: "SPAM",
+			details: "This message is repeated advertising spam.",
+		});
+
+		await expect(
+			resolveReport(
+				{ reports: harness.deps.reports, clock: harness.deps.clock },
+				"admin-1",
+				"ADMIN",
+				{ reportId: "generated-1", status: "ACTIONED", hideSubmission: true, note: "No target" },
+			),
+		).rejects.toMatchObject({ code: "INVALID_REPORT" });
+
+		const submissionHarness = createHarness();
+		await createReport(submissionHarness.deps, REPORTER_ID, {
+			roomId: "room-1",
+			submissionId: "submission-1",
+			category: "SPAM",
+			details: "This submission contains repeated promotional links.",
+		});
+
+		await expect(
+			resolveReport(
+				{ reports: submissionHarness.deps.reports, clock: submissionHarness.deps.clock },
+				"admin-1",
+				"ADMIN",
+				{ reportId: "generated-1", status: "ACTIONED", hideSubmission: true },
+			),
+		).rejects.toMatchObject({ code: "INVALID_REPORT" });
+
+		await expect(
+			resolveReport(
+				{ reports: submissionHarness.deps.reports, clock: submissionHarness.deps.clock },
+				"admin-1",
+				"ADMIN",
+				{
+					reportId: "generated-1",
+					status: "DISMISSED",
+					hideSubmission: true,
+					note: "Dismissed cannot hide",
+				},
+			),
+		).rejects.toMatchObject({ code: "INVALID_REPORT" });
 	});
 });

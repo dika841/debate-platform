@@ -24,6 +24,8 @@ export const EXECUTION = {
 	submitting: "Submitting…",
 	submitted: "Your argument",
 	submissions: "Submissions",
+	hiddenByModerator: "Hidden by moderator",
+	hiddenReason: "Reason",
 	noSubmissions: "No submissions yet.",
 	hiddenUntilClosed: "Submissions from other participants become public after the round closes.",
 	argumentInvalid: "Write at least 50 characters.",

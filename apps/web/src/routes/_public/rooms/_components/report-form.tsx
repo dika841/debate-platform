@@ -14,7 +14,7 @@ import { REPORT } from "@app/messages";
 import { useForm } from "@tanstack/react-form";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
-import { useCreateReport } from "@/libs/api/queries.ts";
+import { useCreateReport, useRounds, useSubmissions } from "@/libs/api/queries.ts";
 import {
 	reportFormSchema,
 	type ReportCategory,
@@ -22,8 +22,10 @@ import {
 } from "@/libs/report/schema.ts";
 
 const CATEGORIES = Object.keys(REPORT.categories) as ReportCategory[];
+const WHOLE_DEBATE_TARGET = "room";
 
 const DEFAULT_VALUES: ReportFormInput = {
+	submissionId: null,
 	category: "HARASSMENT",
 	details: "",
 };
@@ -31,6 +33,18 @@ const DEFAULT_VALUES: ReportFormInput = {
 export const ReportForm = ({ roomId }: { roomId: string }) => {
 	const create = useCreateReport();
 	const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
+	const roundsQuery = useRounds(roomId);
+	const rounds = roundsQuery.data?.items ?? [];
+	const currentRound =
+		rounds.find((round) => round.status === "OPEN") ??
+		rounds.find((round) => round.status === "VOTING") ??
+		rounds.at(-1);
+	const submissionsQuery = useSubmissions(currentRound?.id ?? "", {
+		enabled: currentRound !== undefined,
+	});
+	const submissions = (submissionsQuery.data?.items ?? []).filter(
+		(submission) => submission.hiddenAt === null,
+	);
 
 	const form = useForm({
 		defaultValues: DEFAULT_VALUES,
@@ -42,7 +56,12 @@ export const ReportForm = ({ roomId }: { roomId: string }) => {
 			setFeedback(null);
 
 			try {
-				await create.mutateAsync({ roomId, category: value.category, details: value.details });
+				await create.mutateAsync({
+					roomId,
+					submissionId: value.submissionId ?? undefined,
+					category: value.category,
+					details: value.details,
+				});
 				form.reset();
 				setFeedback({ message: REPORT.submitted, error: false });
 			} catch (error) {
@@ -68,6 +87,33 @@ export const ReportForm = ({ roomId }: { roomId: string }) => {
 						void form.handleSubmit();
 					}}
 				>
+					<form.Field name="submissionId">
+						{(field) => (
+							<div className="space-y-2">
+								<Label htmlFor="report-target">{REPORT.target}</Label>
+								<Select
+									value={field.state.value ?? WHOLE_DEBATE_TARGET}
+									onValueChange={(value) =>
+										field.handleChange(value === WHOLE_DEBATE_TARGET ? null : value)
+									}
+								>
+									<SelectTrigger id="report-target" className="w-full">
+										<SelectValue placeholder={REPORT.wholeDebate} />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value={WHOLE_DEBATE_TARGET}>{REPORT.wholeDebate}</SelectItem>
+										{submissions.map((submission) => (
+											<SelectItem key={submission.id} value={submission.id}>
+												{REPORT.submissionOption(submission.team, submission.author.displayName)}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+								<FieldError errorMap={field.state.meta.errorMap} />
+							</div>
+						)}
+					</form.Field>
+
 					<form.Field name="category">
 						{(field) => (
 							<div className="space-y-2">

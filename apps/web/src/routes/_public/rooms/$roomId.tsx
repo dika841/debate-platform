@@ -16,6 +16,7 @@ import {
 } from "@/libs/api/queries.ts";
 import { useSession } from "@/libs/auth/use-session.ts";
 import { RoomStatusBadge } from "@/routes/_components/room-status-badge.tsx";
+import { UserLink } from "@/routes/_components/user-link.tsx";
 import { DebateRounds } from "@/routes/_public/rooms/_components/debate-rounds.tsx";
 import { DebateResults } from "@/routes/_public/rooms/_components/debate-results.tsx";
 import { ReportForm } from "@/routes/_public/rooms/_components/report-form.tsx";
@@ -105,8 +106,8 @@ function RoomDetailPage() {
 					<div className="flex flex-wrap items-center gap-3">
 						<RoomStatusBadge status={current.status} />
 						<span className="text-sm text-muted-foreground">
-							{ROOM.host}: {current.host.displayName}
-							{current.host.username ? ` (@${current.host.username})` : ""}
+							{ROOM.host}:{" "}
+							<UserLink username={current.host.username} displayName={current.host.displayName} />
 						</span>
 						{viewerMembership?.team ? (
 							<Badge variant={viewerMembership.team === "PRO" ? "default" : "secondary"}>
@@ -307,10 +308,11 @@ function RoomDetailPage() {
 							<ul className="space-y-2 text-sm">
 								<li className="flex items-center justify-between gap-3">
 									<span>
-										{current.host.displayName}
-										{current.host.username ? (
-											<span className="text-muted-foreground"> @{current.host.username}</span>
-										) : null}
+										<UserLink
+											username={current.host.username}
+											displayName={current.host.displayName}
+											handle="space"
+										/>
 									</span>
 									<Badge variant="outline">{MEMBERSHIP.role.HOST}</Badge>
 								</li>
@@ -321,10 +323,11 @@ function RoomDetailPage() {
 										className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2"
 									>
 										<span>
-											{member.user.displayName}
-											{member.user.username ? (
-												<span className="text-muted-foreground"> @{member.user.username}</span>
-											) : null}
+											<UserLink
+												username={member.user.username}
+												displayName={member.user.displayName}
+												handle="space"
+											/>
 										</span>
 
 										{isHost && assignmentOpen && member.role === "PARTICIPANT" ? (

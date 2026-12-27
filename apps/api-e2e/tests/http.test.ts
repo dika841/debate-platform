@@ -7,12 +7,14 @@ import type {
 	ListRoomsResult,
 	ListRoundsResult,
 	Notification,
+	PublicProfile,
 	Report,
 	Room,
 	RoomDetail,
 	RoomResult,
 	RoomResults,
 	RoundResult,
+	Submission,
 	UserProfile,
 	VoteSummary,
 } from "@app/api-contract";
@@ -490,6 +492,255 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 				(event) => event.action === "report.resolve" && event.entityId === report.id,
 			),
 		).toBe(true);
+	});
+
+	it("hides a reported submission when an admin actions the report", async () => {
+		const host = agent();
+		const pro = agent();
+		const contra = agent();
+		const moderator = agent();
+		const admin = agent();
+
+		await host.signUp("Hide Host", emailFor(runId, "hide-host"));
+		await pro.signUp("Hide Pro", emailFor(runId, "hide-pro"));
+		await contra.signUp("Hide Contra", emailFor(runId, "hide-contra"));
+		const moderatorUser = await moderator.signUp(
+			"Hide Moderator",
+			emailFor(runId, "hide-moderator"),
+		);
+		const adminUser = await admin.signUp("Hide Admin", emailFor(runId, "hide-admin"));
+
+		await execute("update users set role = 'MODERATOR', two_factor_enabled = true where id = $1", [
+			moderatorUser.id,
+		]);
+		await execute("update users set role = 'ADMIN', two_factor_enabled = true where id = $1", [
+			adminUser.id,
+		]);
+
+		const room = await host.rpcData<Room>("rooms/create", roomInput("Moderation hide"));
+		await host.rpcData<Room>("rooms/publish", { id: room.id });
+		await pro.rpcData("memberships/join", { roomId: room.id, role: "PARTICIPANT" });
+		await contra.rpcData("memberships/join", { roomId: room.id, role: "PARTICIPANT" });
+		await host.rpcData("assignments/autoAssign", { roomId: room.id });
+		await host.rpcData("assignments/finalize", { roomId: room.id });
+		const rounds = await host.rpcData<ListRoundsResult>("rounds/start", { roomId: room.id });
+		const round = first(rounds.items, "round");
+
+		const proSubmission = await pro.rpcData<Submission>("submissions/create", {
+			roundId: round.id,
+			content: submissionContent("Reported PRO"),
+		});
+		await contra.rpcData("submissions/create", {
+			roundId: round.id,
+			content: submissionContent("CONTRA"),
+		});
+
+		const created = await contra.rpcData<Report>("reports/create", {
+			roomId: room.id,
+			submissionId: proSubmission.id,
+			category: "OFF_TOPIC",
+			details: "This argument does not respond to the motion at all.",
+		});
+		expect(created.submission).toMatchObject({
+			id: proSubmission.id,
+			team: "PRO",
+			roundNumber: 1,
+			hiddenAt: null,
+			author: { displayName: "Hide Pro" },
+		});
+
+		const moderatorNotifications = await moderator.rpcData<ListNotificationsResult>(
+			"notifications/list",
+			{ limit: 50 },
+		);
+		expect(
+			moderatorNotifications.items.some(
+				(item) => item.type === "REPORT_CREATED" && item.roomId === room.id,
+			),
+		).toBe(true);
+
+		const missingNote = await admin.rpc("reports/resolve", {
+			reportId: created.id,
+			status: "ACTIONED",
+			hideSubmission: true,
+		});
+		expect(missingNote.status).toBe(400);
+		expect(errorOf(missingNote.body.json)).toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+		const resolved = await admin.rpcData<Report>("reports/resolve", {
+			reportId: created.id,
+			status: "ACTIONED",
+			note: "Off-topic argument hidden from the round.",
+			hideSubmission: true,
+		});
+		expect(resolved.submission?.hiddenAt).not.toBeNull();
+		expect(resolved.resolutionNote).toBe("Off-topic argument hidden from the round.");
+
+		await host.rpcData<ListRoundsResult>("rounds/advance", { roomId: room.id });
+		await host.rpcData<ListRoundsResult>("rounds/advance", { roomId: room.id });
+
+		const publicSubmissions = await agent().rpcData<{
+			readonly items: readonly Submission[];
+		}>("submissions/list", { roundId: round.id });
+		expect(publicSubmissions.items).toHaveLength(1);
+		expect(publicSubmissions.items[0]?.id).not.toBe(proSubmission.id);
+
+		const hostSubmissions = await host.rpcData<{ readonly items: readonly Submission[] }>(
+			"submissions/list",
+			{ roundId: round.id },
+		);
+		expect(hostSubmissions.items).toHaveLength(2);
+		expect(
+			hostSubmissions.items.find((item) => item.id === proSubmission.id)?.hiddenAt,
+		).not.toBeNull();
+
+		const authorSubmissions = await pro.rpcData<{ readonly items: readonly Submission[] }>(
+			"submissions/list",
+			{ roundId: round.id },
+		);
+		expect(authorSubmissions.items.find((item) => item.id === proSubmission.id)).toMatchObject({
+			hiddenReason: "Off-topic argument hidden from the round.",
+		});
+
+		const moderatorSubmissions = await moderator.rpcData<{
+			readonly items: readonly Submission[];
+		}>("submissions/list", { roundId: round.id });
+		expect(moderatorSubmissions.items.some((item) => item.id === proSubmission.id)).toBe(true);
+
+		const audit = await admin.rpcData<{
+			readonly items: readonly {
+				readonly action: string;
+				readonly entityId: string | null;
+				readonly metadata: Record<string, unknown> | null;
+			}[];
+		}>("audit/list", { limit: 100 });
+		const resolvedEvent = audit.items.find(
+			(event) => event.action === "report.resolve" && event.entityId === created.id,
+		);
+		expect(resolvedEvent?.metadata).toMatchObject({
+			submissionId: proSubmission.id,
+			hideSubmission: true,
+		});
+
+		const proUsername = usernameFor(runId, "hide-pro");
+		await pro.rpcData<UserProfile>("users/updateProfile", { username: proUsername });
+		const proProfile = await agent().rpcData<PublicProfile>("users/getPublicProfile", {
+			username: proUsername,
+		});
+		expect(proProfile.stats).toMatchObject({ joined: 1, arguments: 0 });
+		expect(proProfile.arguments).toHaveLength(0);
+	});
+
+	it("exposes public profiles with hosted, joined and argument activity", async () => {
+		const host = agent();
+		const pro = agent();
+		const contra = agent();
+
+		await host.signUp("Public Host", emailFor(runId, "pub-host"));
+		const proUser = await pro.signUp("Public Pro", emailFor(runId, "pub-pro"));
+		await contra.signUp("Public Contra", emailFor(runId, "pub-contra"));
+
+		const hostUsername = usernameFor(runId, "pub-host");
+		const proUsername = usernameFor(runId, "pub-pro");
+		await host.rpcData<UserProfile>("users/updateProfile", {
+			displayName: "Public Host",
+			username: hostUsername,
+			bio: "Hosts policy debates.",
+		});
+		await pro.rpcData<UserProfile>("users/updateProfile", {
+			displayName: "Public Pro Speaker",
+			username: proUsername,
+			bio: "Argues about climate policy.",
+		});
+
+		await host.rpcData<Room>("rooms/create", roomInput("Profile draft"));
+		const room = await host.rpcData<Room>("rooms/create", roomInput("Profile public"));
+		await host.rpcData<Room>("rooms/publish", { id: room.id });
+		await pro.rpcData("memberships/join", { roomId: room.id, role: "PARTICIPANT" });
+		await contra.rpcData("memberships/join", { roomId: room.id, role: "PARTICIPANT" });
+		await host.rpcData("assignments/autoAssign", { roomId: room.id });
+		await host.rpcData("assignments/finalize", { roomId: room.id });
+
+		const roster = await agent().rpcData<ListMembersResult>("memberships/list", {
+			roomId: room.id,
+		});
+		const proMembership = roster.items.find((member) => member.userId === proUser.id);
+		if (!proMembership?.team) {
+			throw new Error("Expected the PRO participant to be assigned to a team");
+		}
+
+		const rounds = await host.rpcData<ListRoundsResult>("rounds/start", { roomId: room.id });
+		const round = first(rounds.items, "round");
+		const proContent = submissionContent("Profile PRO");
+		await pro.rpcData<Submission>("submissions/create", {
+			roundId: round.id,
+			content: proContent,
+		});
+		await contra.rpcData<Submission>("submissions/create", {
+			roundId: round.id,
+			content: submissionContent("Profile CONTRA"),
+		});
+
+		const beforeClose = await agent().rpcData<PublicProfile>("users/getPublicProfile", {
+			username: proUsername,
+		});
+		expect(beforeClose.stats).toMatchObject({ hosted: 0, joined: 1, arguments: 0 });
+		expect(beforeClose.joinedRooms).toEqual([
+			expect.objectContaining({
+				id: room.id,
+				title: room.title,
+				motion: room.motion,
+				role: "PARTICIPANT",
+				team: proMembership.team,
+			}),
+		]);
+		expect(beforeClose.arguments).toHaveLength(0);
+
+		await host.rpcData<ListRoundsResult>("rounds/advance", { roomId: room.id });
+		await host.rpcData<ListRoundsResult>("rounds/advance", { roomId: room.id });
+
+		const profile = await agent().rpcData<PublicProfile>("users/getPublicProfile", {
+			username: proUsername.toUpperCase(),
+		});
+		expect(profile).toMatchObject({
+			displayName: "Public Pro Speaker",
+			bio: "Argues about climate policy.",
+			username: proUsername,
+			stats: { hosted: 0, joined: 1, arguments: 1 },
+		});
+		expect(profile.arguments).toEqual([
+			expect.objectContaining({
+				room: { id: room.id, title: room.title },
+				roundNumber: 1,
+				team: proMembership.team,
+				content: proContent,
+			}),
+		]);
+
+		const hostProfile = await agent().rpcData<PublicProfile>("users/getPublicProfile", {
+			username: hostUsername,
+		});
+		expect(hostProfile.stats).toMatchObject({ hosted: 1, joined: 0, arguments: 0 });
+		expect(hostProfile.hostedRooms).toEqual([
+			expect.objectContaining({
+				id: room.id,
+				title: room.title,
+				motion: room.motion,
+			}),
+		]);
+		expect(hostProfile.joinedRooms).toHaveLength(0);
+
+		const missing = await agent().rpc("users/getPublicProfile", {
+			username: usernameFor(runId, "missing"),
+		});
+		expect(missing.status).toBe(404);
+		expect(errorOf(missing.body.json)).toMatchObject({
+			code: "NOT_FOUND",
+			status: 404,
+		});
+
+		const invalid = await agent().rpc("users/getPublicProfile", { username: "bad name" });
+		expect(invalid.status).toBe(400);
 	});
 
 	it("exports the authenticated user's data and rejects anonymous exports", async () => {

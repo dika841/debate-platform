@@ -12,6 +12,8 @@
 	"devDependencies": {
 		"@playwright/test": "catalog:",
 		"@types/node": "catalog:",
-		"typescript": "catalog:"
+		"typescript": "catalog:",
+		"@types/pg": "catalog:",
+		"pg": "catalog:"
 	}
 }

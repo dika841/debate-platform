@@ -1,4 +1,4 @@
-import type { ReportCategory, ReportStatus } from "@app/shared";
+import type { ReportCategory, ReportStatus, TeamSide } from "@app/shared";
 
 export type ReportRecord = {
 	readonly id: string;
@@ -26,10 +26,22 @@ export type ReportReporter = {
 	readonly username: string | null;
 };
 
+export type ReportSubmission = {
+	readonly id: string;
+	readonly content: string;
+	readonly team: TeamSide;
+	readonly roundNumber: number;
+	readonly submittedAt: Date;
+	readonly hiddenAt: Date | null;
+	readonly hiddenReason: string | null;
+	readonly author: ReportReporter;
+};
+
 export type ReportWithRelations = {
 	readonly report: ReportRecord;
 	readonly room: ReportRoom;
 	readonly reporter: ReportReporter;
+	readonly submission: ReportSubmission | null;
 };
 
 export type NewReport = {
@@ -53,11 +65,19 @@ export type ReportPage = {
 	readonly nextCursor: string | null;
 };
 
+export type HideSubmissionPatch = {
+	readonly submissionId: string;
+	readonly hiddenById: string;
+	readonly hiddenAt: Date;
+	readonly hiddenReason: string;
+};
+
 export type ResolveReportPatch = {
 	readonly status: ReportStatus;
 	readonly resolutionNote: string | null;
 	readonly resolvedById: string;
 	readonly resolvedAt: Date;
+	readonly hideSubmission: HideSubmissionPatch | null;
 };
 
 export interface ReportRepository {
