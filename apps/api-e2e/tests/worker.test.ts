@@ -172,7 +172,23 @@ describe.skipIf(!databaseUrl)("worker automation integration", () => {
 			expect(request.authorization).toBe("Bearer re_test");
 			expect(request.body.from).toBe("Debate Platform <debate@example.com>");
 			expect(request.body.text).toContain("https://debate.example.com/notifications");
+			expect(request.body.text).toMatch(
+				/https:\/\/debate\.example\.com\/unsubscribe\?token=[0-9a-f-]{36}/,
+			);
 		}
+
+		const preferenceTokens = await query<{
+			readonly user_id: string;
+			readonly email_unsubscribe_token: string | null;
+		}>(
+			`select user_id, email_unsubscribe_token from notification_preferences
+			 where user_id = any($1::text[])`,
+			[[one.id, two.id]],
+		);
+		expect(preferenceTokens).toHaveLength(2);
+		expect(
+			new Set(preferenceTokens.map((row) => row.email_unsubscribe_token).filter(Boolean)).size,
+		).toBe(2);
 
 		const byRecipient = new Map(requests.map((request) => [request.body.to, request.body]));
 		expect(byRecipient.get(one.email)?.text).toContain(
@@ -613,5 +629,206 @@ describe.skipIf(!databaseUrl)("worker automation integration", () => {
 			executed: false,
 			reason: "no results ready",
 		});
+	});
+
+	it("sends deadline reminders once to pending participants, spectators and the host", async () => {
+		const url = databaseUrl as string;
+		const now = new Date("2026-08-04T12:00:00.000Z");
+		const host = await createUser(
+			crypto.randomUUID(),
+			"Reminder Host",
+			"worker-reminder-host",
+			now,
+		);
+		const pending = await createUser(
+			crypto.randomUUID(),
+			"Reminder Pending",
+			"worker-reminder-pending",
+			now,
+		);
+		const submitted = await createUser(
+			crypto.randomUUID(),
+			"Reminder Submitted",
+			"worker-reminder-submitted",
+			now,
+		);
+		const spectatorPending = await createUser(
+			crypto.randomUUID(),
+			"Reminder Spectator Pending",
+			"worker-reminder-spectator-pending",
+			now,
+		);
+		const spectatorVoted = await createUser(
+			crypto.randomUUID(),
+			"Reminder Spectator Voted",
+			"worker-reminder-spectator-voted",
+			now,
+		);
+
+		await execute(`update notifications set read_at = $1 where read_at is null`, [now]);
+
+		const roomId = crypto.randomUUID();
+		const submissionRoundId = crypto.randomUUID();
+		const votingRoundId = crypto.randomUUID();
+		const farRoomId = crypto.randomUUID();
+		const farRoundId = crypto.randomUUID();
+		const publishedAt = new Date(now.getTime() - 3_600_000);
+		const submissionDeadline = new Date(now.getTime() + 10 * 60_000);
+		const votingDeadline = new Date(now.getTime() + 12 * 60_000);
+		const farDeadline = new Date(now.getTime() + 30 * 60_000);
+
+		await execute(
+			`insert into debate_rooms
+				(id, host_id, title, motion, status, team_size, round_count,
+				 submission_duration_minutes, voting_duration_minutes, spectator_voting_enabled,
+				 published_at, assignment_finalized_at, created_at, updated_at)
+			 values ($1, $2, 'Reminder room', 'This house would remind debaters about deadlines', 'IN_PROGRESS', 1, 2,
+				 30, 30, true, $3, $3, $3, $3)`,
+			[roomId, host.id, publishedAt],
+		);
+		await execute(
+			`insert into room_memberships (id, room_id, user_id, role, joined_at)
+			 values ($1, $2, $3, 'PARTICIPANT', $4), ($5, $2, $6, 'PARTICIPANT', $4),
+			        ($7, $2, $8, 'SPECTATOR', $4), ($9, $2, $10, 'SPECTATOR', $4)`,
+			[
+				crypto.randomUUID(),
+				roomId,
+				pending.id,
+				publishedAt,
+				crypto.randomUUID(),
+				submitted.id,
+				crypto.randomUUID(),
+				spectatorPending.id,
+				crypto.randomUUID(),
+				spectatorVoted.id,
+			],
+		);
+		await execute(
+			`insert into debate_rounds
+				(id, room_id, round_number, status, opens_at, submission_deadline, voting_deadline, created_at, updated_at)
+			 values ($1, $2, 1, 'OPEN', $3, $4, null, $3, $3)`,
+			[submissionRoundId, roomId, publishedAt, submissionDeadline],
+		);
+		await execute(
+			`insert into debate_rounds
+				(id, room_id, round_number, status, opens_at, submission_deadline, voting_deadline, created_at, updated_at)
+			 values ($1, $2, 2, 'VOTING', $3, $4, $5, $3, $3)`,
+			[votingRoundId, roomId, publishedAt, new Date(now.getTime() - 60_000), votingDeadline],
+		);
+		await execute(
+			`insert into round_submissions (id, round_id, room_id, author_id, team, content, submitted_at)
+			 values ($1, $2, $3, $4, 'PRO', 'Submitted argument content.', $5)`,
+			[crypto.randomUUID(), submissionRoundId, roomId, submitted.id, publishedAt],
+		);
+		await execute(
+			`insert into round_votes (id, round_id, room_id, voter_id, team, cast_at)
+			 values ($1, $2, $3, $4, 'PRO', $5)`,
+			[crypto.randomUUID(), votingRoundId, roomId, spectatorVoted.id, now],
+		);
+
+		await execute(
+			`insert into debate_rooms
+				(id, host_id, title, motion, status, team_size, round_count,
+				 submission_duration_minutes, voting_duration_minutes, spectator_voting_enabled,
+				 published_at, assignment_finalized_at, created_at, updated_at)
+			 values ($1, $2, 'Far deadline room', 'This house would ignore distant deadlines', 'IN_PROGRESS', 1, 1,
+				 60, 60, true, $3, $3, $3, $3)`,
+			[farRoomId, host.id, publishedAt],
+		);
+		await execute(
+			`insert into room_memberships (id, room_id, user_id, role, joined_at)
+			 values ($1, $2, $3, 'PARTICIPANT', $4)`,
+			[crypto.randomUUID(), farRoomId, pending.id, publishedAt],
+		);
+		await execute(
+			`insert into debate_rounds
+				(id, room_id, round_number, status, opens_at, submission_deadline, voting_deadline, created_at, updated_at)
+			 values ($1, $2, 1, 'OPEN', $3, $4, null, $3, $3)`,
+			[farRoundId, farRoomId, publishedAt, farDeadline],
+		);
+
+		const env = {
+			NODE_ENV: "test",
+			DATABASE_URL: url,
+			RESEND_API_KEY: "re_test",
+			EMAIL_FROM: "Debate Platform <debate@example.com>",
+			WEB_ORIGIN: "https://debate.example.com",
+			DEADLINE_REMINDER_MINUTES: "15",
+			fetchImpl: (async () => new Response(null, { status: 200 })) as typeof fetch,
+		};
+
+		const results = await runScheduledJobs(now, env);
+		expect(results.find((result) => result.name === JOBS.DEADLINE_REMINDERS)).toEqual({
+			name: JOBS.DEADLINE_REMINDERS,
+			executed: true,
+			reason: "sent 1 submission reminder(s), 2 voting reminder(s)",
+		});
+
+		const reminderRows = await query<{
+			readonly user_id: string;
+			readonly title: string;
+			readonly body: string;
+		}>(
+			`select user_id, title, body from notifications
+			 where room_id = $1 and type = 'DEADLINE_REMINDER'`,
+			[roomId],
+		);
+		expect(reminderRows).toHaveLength(3);
+		expect(reminderRows).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					user_id: pending.id,
+					title: "Submission deadline approaching",
+					body: "Round 1 submissions are due in about 10 minutes.",
+				}),
+				expect.objectContaining({
+					user_id: host.id,
+					title: "Voting deadline approaching",
+					body: "Round 2 voting closes in about 12 minutes.",
+				}),
+				expect.objectContaining({
+					user_id: spectatorPending.id,
+					title: "Voting deadline approaching",
+					body: "Round 2 voting closes in about 12 minutes.",
+				}),
+			]),
+		);
+		expect(reminderRows.some((row) => row.user_id === submitted.id)).toBe(false);
+		expect(reminderRows.some((row) => row.user_id === spectatorVoted.id)).toBe(false);
+
+		const flagRows = await query<{
+			readonly id: string;
+			readonly submission_reminder_sent_at: Date | null;
+			readonly voting_reminder_sent_at: Date | null;
+		}>(
+			`select id, submission_reminder_sent_at, voting_reminder_sent_at
+			 from debate_rounds where id = any($1::text[]) order by id`,
+			[[submissionRoundId, votingRoundId, farRoundId]],
+		);
+		const flagsById = new Map(flagRows.map((row) => [row.id, row]));
+		expect(flagsById.get(submissionRoundId)?.submission_reminder_sent_at?.getTime()).toBe(
+			now.getTime(),
+		);
+		expect(flagsById.get(votingRoundId)?.voting_reminder_sent_at?.getTime()).toBe(now.getTime());
+		expect(flagsById.get(farRoundId)?.submission_reminder_sent_at).toBeNull();
+
+		const farReminders = await query<{ readonly id: string }>(
+			`select id from notifications where room_id = $1 and type = 'DEADLINE_REMINDER'`,
+			[farRoomId],
+		);
+		expect(farReminders).toHaveLength(0);
+
+		const rerun = await runScheduledJobs(now, env);
+		expect(rerun.find((result) => result.name === JOBS.DEADLINE_REMINDERS)).toEqual({
+			name: JOBS.DEADLINE_REMINDERS,
+			executed: false,
+			reason: "no upcoming deadlines",
+		});
+		const reminderCountAfter = await query<{ readonly count: string }>(
+			`select count(*)::text as count from notifications
+			 where room_id = $1 and type = 'DEADLINE_REMINDER'`,
+			[roomId],
+		);
+		expect(reminderCountAfter[0]?.count).toBe("3");
 	});
 });

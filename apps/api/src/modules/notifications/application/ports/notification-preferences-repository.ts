@@ -21,4 +21,6 @@ export interface NotificationPreferencesRepository {
 	 */
 	findByUserId(userId: string): Promise<NotificationPreferencesRecord | null>;
 	upsert(input: UpsertNotificationPreferences): Promise<NotificationPreferencesRecord>;
+	/** Disables the email digest for the row owning this token. */
+	unsubscribeByToken(token: string, updatedAt: Date): Promise<boolean>;
 }

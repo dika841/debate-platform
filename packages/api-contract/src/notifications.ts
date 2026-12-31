@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
 	NOTIFICATION_TYPE.DEBATE_STARTED,
 	NOTIFICATION_TYPE.ROUND_OPENED,
 	NOTIFICATION_TYPE.ROUND_VOTING,
+	NOTIFICATION_TYPE.DEADLINE_REMINDER,
 	NOTIFICATION_TYPE.ROUND_RESULT,
 	NOTIFICATION_TYPE.ROOM_RESULT,
 	NOTIFICATION_TYPE.REPORT_CREATED,
@@ -60,6 +61,14 @@ export const updateNotificationPreferencesInputSchema = z.object({
 		.refine((types) => new Set(types).size === types.length, "Duplicate notification types"),
 });
 
+export const unsubscribeNotificationsInputSchema = z.object({
+	token: z.string().trim().min(16).max(128),
+});
+
+export const unsubscribeNotificationsOutputSchema = z.object({
+	unsubscribed: z.boolean(),
+});
+
 export type Notification = z.infer<typeof notificationSchema>;
 export type ListNotificationsResult = z.infer<typeof listNotificationsOutputSchema>;
 export type NotificationTypeValue = z.infer<typeof notificationTypeSchema>;
@@ -67,3 +76,5 @@ export type NotificationPreferences = z.infer<typeof notificationPreferencesSche
 export type UpdateNotificationPreferencesInput = z.infer<
 	typeof updateNotificationPreferencesInputSchema
 >;
+export type UnsubscribeNotificationsInput = z.infer<typeof unsubscribeNotificationsInputSchema>;
+export type UnsubscribeNotificationsResult = z.infer<typeof unsubscribeNotificationsOutputSchema>;

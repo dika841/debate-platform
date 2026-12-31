@@ -120,7 +120,7 @@ into `apps/web`; only feature composition belongs there.
 
 - `apps/api/.env` — `DATABASE_URL`, `BETTER_AUTH_*`, `WEB_ORIGIN`, `LOG_LEVEL`
 - `apps/web/.env` — `VITE_API_URL` (empty = same-origin `/rpc`)
-- `apps/worker/.env` — `DATABASE_URL`, `LOG_LEVEL`, `WEB_ORIGIN`, optional `RESEND_API_KEY` / `EMAIL_FROM`
+- `apps/worker/.env` — `DATABASE_URL`, `LOG_LEVEL`, `WEB_ORIGIN`, optional `RESEND_API_KEY` / `EMAIL_FROM` / `DEADLINE_REMINDER_MINUTES`
 - `.env.docker.example` — full Docker stack
 - `.env.cloudflare.example` — Cloudflare Workers values
 
@@ -367,6 +367,33 @@ All planned domain slices (M2–M7) are now implemented.
   in the same tick; zero-vote edge cases and idempotent reruns are covered by
   worker integration tests
 
+## M15 scope (deadline reminders)
+
+- New `deadline.reminders` worker job sends one reminder per round before the
+  submission deadline (to participants without a submission) and before the
+  voting deadline (to the host and eligible spectators who have not voted)
+- Lead time defaults to 15 minutes and is configurable with
+  `DEADLINE_REMINDER_MINUTES` across local env, Docker Compose and Cloudflare vars
+- Reminder markers (`submission_reminder_sent_at`, `voting_reminder_sent_at`)
+  on `debate_rounds` prevent duplicate notifications on every tick
+- New `DEADLINE_REMINDER` notification type integrates with in-app notifications,
+  notification email preferences, and worker digest delivery
+- Migration plus worker unit and database-backed integration coverage for
+  reminder recipients, eligibility, flags, lead-window boundaries and reruns
+
+## M16 scope (one-click email unsubscribe)
+
+- Email digests include a per-user `/unsubscribe?token=...` link; opaque tokens
+  live on `notification_preferences` and are generated lazily by the worker
+  before sending
+- New anonymous `notifications.unsubscribe` RPC disables the email digest for a
+  valid token while preserving muted type preferences; invalid tokens return 404
+- New public `/unsubscribe` page confirms and completes unsubscription with a
+  clear success or invalid-link state, and `/notifications` remains the place to
+  re-enable digests
+- Migration with a unique token index plus contract, unit, worker integration,
+  HTTP integration and Playwright coverage
+
 ## Hardening
 
 ### Rate limits
@@ -479,6 +506,9 @@ All planned domain slices (M2–M7) are now implemented.
 - Users can disable the email digest or mute specific notification types from
   `/notifications`; muted updates remain available in-app and are skipped by
   the worker without being marked emailed.
+- Each digest email includes an unsubscribe link backed by a per-user opaque
+  token; `/unsubscribe` disables the digest without requiring a signed-in
+  session, while in-app notifications remain available.
 - Local worker runs without `RESEND_API_KEY` log delivery instead of sending;
   production skips dispatch with an explicit job reason until a key is set.
 

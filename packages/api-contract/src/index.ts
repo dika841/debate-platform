@@ -64,6 +64,8 @@ import {
 	markNotificationReadInputSchema,
 	notificationPreferencesSchema,
 	notificationSchema,
+	unsubscribeNotificationsInputSchema,
+	unsubscribeNotificationsOutputSchema,
 	updateNotificationPreferencesInputSchema,
 } from "./notifications.ts";
 import { listAuditEventsInputSchema, listAuditEventsOutputSchema } from "./audit.ts";
@@ -130,6 +132,9 @@ export const contract = {
 		updatePreferences: oc
 			.input(updateNotificationPreferencesInputSchema)
 			.output(notificationPreferencesSchema),
+		unsubscribe: oc
+			.input(unsubscribeNotificationsInputSchema)
+			.output(unsubscribeNotificationsOutputSchema),
 	},
 	audit: {
 		list: oc.input(listAuditEventsInputSchema).output(listAuditEventsOutputSchema),

@@ -176,6 +176,8 @@ export const debateRounds = pgTable(
 		opensAt: timestamp("opens_at", { withTimezone: true }),
 		submissionDeadline: timestamp("submission_deadline", { withTimezone: true }),
 		votingDeadline: timestamp("voting_deadline", { withTimezone: true }),
+		submissionReminderSentAt: timestamp("submission_reminder_sent_at", { withTimezone: true }),
+		votingReminderSentAt: timestamp("voting_reminder_sent_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 	},
@@ -427,14 +429,21 @@ export const notifications = pgTable(
 	],
 );
 
-export const notificationPreferences = pgTable("notification_preferences", {
-	userId: text("user_id")
-		.primaryKey()
-		.references(() => users.id, { onDelete: "cascade" }),
-	emailDigestEnabled: boolean("email_digest_enabled").notNull().default(true),
-	mutedTypes: jsonb("muted_types").$type<string[]>().notNull().default([]),
-	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const notificationPreferences = pgTable(
+	"notification_preferences",
+	{
+		userId: text("user_id")
+			.primaryKey()
+			.references(() => users.id, { onDelete: "cascade" }),
+		emailDigestEnabled: boolean("email_digest_enabled").notNull().default(true),
+		mutedTypes: jsonb("muted_types").$type<string[]>().notNull().default([]),
+		emailUnsubscribeToken: text("email_unsubscribe_token"),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("uq_notification_preferences_unsubscribe_token").on(table.emailUnsubscribeToken),
+	],
+);
 
 export const notificationsRelations = relations(notifications, ({ one }) => ({
 	user: one(users, {

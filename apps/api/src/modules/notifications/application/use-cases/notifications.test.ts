@@ -1,4 +1,4 @@
-import { NOTIFICATION_TYPE, type NotificationType } from "@app/shared";
+import { APPLICATION_ERROR_CODE, NOTIFICATION_TYPE, type NotificationType } from "@app/shared";
 import { describe, expect, it } from "vitest";
 import type { MembershipRepository } from "#/modules/membership/application/ports/membership-repository.ts";
 import type { RoomRepository } from "#/modules/debate-room/application/ports/room-repository.ts";
@@ -15,6 +15,7 @@ import {
 } from "./notifications.ts";
 import {
 	getNotificationPreferences,
+	unsubscribeFromNotificationEmails,
 	updateNotificationPreferences,
 } from "./notification-preferences.ts";
 import type {
@@ -169,6 +170,14 @@ describe("notification preference use cases", () => {
 				};
 				return stored;
 			},
+			unsubscribeByToken: async (token, updatedAt) => {
+				if (!stored || token !== "valid-unsubscribe-token") {
+					return false;
+				}
+
+				stored = { ...stored, emailDigestEnabled: false, updatedAt };
+				return true;
+			},
 		};
 
 		return { repository };
@@ -208,6 +217,36 @@ describe("notification preference use cases", () => {
 			"user-1",
 		);
 		expect(reloaded).toEqual(saved);
+	});
+
+	it("disables email digests through a valid unsubscribe token only", async () => {
+		const harness = createPreferencesRepository();
+		await updateNotificationPreferences({ repository: harness.repository, clock }, "user-1", {
+			emailDigestEnabled: true,
+			mutedTypes: [NOTIFICATION_TYPE.ROUND_OPENED],
+		});
+
+		await expect(
+			unsubscribeFromNotificationEmails(
+				{ repository: harness.repository, clock },
+				"invalid-unsubscribe-token",
+			),
+		).rejects.toMatchObject({ code: APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND });
+
+		const result = await unsubscribeFromNotificationEmails(
+			{ repository: harness.repository, clock },
+			"valid-unsubscribe-token",
+		);
+		expect(result).toEqual({ unsubscribed: true });
+
+		const prefs = await getNotificationPreferences(
+			{ repository: harness.repository, clock },
+			"user-1",
+		);
+		expect(prefs).toMatchObject({
+			emailDigestEnabled: false,
+			mutedTypes: [NOTIFICATION_TYPE.ROUND_OPENED],
+		});
 	});
 });
 

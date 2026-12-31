@@ -239,7 +239,7 @@ apps/worker/src/
 └── run.ts                     local minute loop
 ```
 
-The worker runs five independent jobs every minute:
+The worker runs six independent jobs every minute:
 
 - `round.deadline` moves expired `OPEN` rounds to `VOTING` and notifies members.
 - `voting.close` closes expired `VOTING` rounds, opens the next `PENDING`
@@ -247,6 +247,10 @@ The worker runs five independent jobs every minute:
 - `results.finalize` finalizes closed rounds that have votes, then completes
   rooms once every round is closed and finalized; each write notifies members
   and logs a `SYSTEM` audit event. Rounds without votes are left for the host.
+- `deadline.reminders` sends one `DEADLINE_REMINDER` per round within the
+  configured lead window (`DEADLINE_REMINDER_MINUTES`, default 15): pending
+  participants before submissions close, and the host plus non-voting eligible
+  spectators before voting closes. Per-round reminder timestamps prevent repeats.
 - `notification.dispatch` selects unread notifications with `emailed_at IS
   NULL` older than 60 seconds, joins the recipient email and notification
   preferences, skips users who disabled the digest or muted that notification
@@ -265,7 +269,11 @@ Notification preferences live in `notification_preferences` (one row per user,
 created on first save) and are managed through `notifications.getPreferences`
 and `notifications.updatePreferences`. Muted types are validated against the
 shared catalogue and normalized into canonical order; the worker applies the
-same filter in SQL so muted rows never consume the 500-row tick budget.
+same filter in SQL so muted rows never consume the 500-row tick budget. Each
+recipient row also carries an opaque `email_unsubscribe_token`; the worker
+creates one lazily before sending, includes a `/unsubscribe?token=...` link in
+the digest, and `notifications.unsubscribe` (anonymous) flips
+`email_digest_enabled` off for valid tokens.
 
 ## Hardening
 

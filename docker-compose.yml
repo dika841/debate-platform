@@ -88,6 +88,7 @@ services:
       WEB_ORIGIN: ${PUBLIC_WEB_URL:-http://localhost:8080}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-Debate Platform <no-reply@example.com>}
+      DEADLINE_REMINDER_MINUTES: ${DEADLINE_REMINDER_MINUTES:-15}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -72,6 +72,7 @@ describe("notification digest rendering", () => {
 				userId: "user-1",
 				email: "debater@example.com",
 				displayName: "Debater One",
+				unsubscribeToken: "token-1",
 				notifications: [row("n1")],
 			},
 			"https://debate.example.com/",
@@ -83,6 +84,9 @@ describe("notification digest rendering", () => {
 			"- New round opened: Round 2 is now open for submissions. (https://debate.example.com/rooms/room-1)",
 		);
 		expect(digest.text).toContain("https://debate.example.com/notifications");
+		expect(digest.text).toContain(
+			"Unsubscribe from email digests: https://debate.example.com/unsubscribe?token=token-1",
+		);
 	});
 
 	it("renders a plural digest and falls back when the name is blank", () => {
@@ -91,6 +95,7 @@ describe("notification digest rendering", () => {
 				userId: "user-1",
 				email: "debater@example.com",
 				displayName: " ",
+				unsubscribeToken: "token-1",
 				notifications: [
 					row("n1"),
 					row("n2", { roomId: null, title: "Report resolved", body: "Action taken." }),
@@ -115,12 +120,14 @@ describe("notification email delivery", () => {
 					userId: "user-1",
 					email: "one@example.com",
 					displayName: "One",
+					unsubscribeToken: "token-one",
 					notifications: [row("n1")],
 				},
 				{
 					userId: "user-2",
 					email: "two@example.com",
 					displayName: "Two",
+					unsubscribeToken: "token-two",
 					notifications: [row("n2", { userId: "user-2" })],
 				},
 			],
@@ -147,12 +154,14 @@ describe("notification email delivery", () => {
 					userId: "user-1",
 					email: "one@example.com",
 					displayName: "One",
+					unsubscribeToken: "token-one",
 					notifications: [row("n1")],
 				},
 				{
 					userId: "user-2",
 					email: "two@example.com",
 					displayName: "Two",
+					unsubscribeToken: "token-two",
 					notifications: [row("n2", { userId: "user-2" })],
 				},
 			],

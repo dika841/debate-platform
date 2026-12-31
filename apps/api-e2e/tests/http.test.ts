@@ -855,6 +855,41 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		expect(invalid.status).toBe(400);
 	});
 
+	it("unsubscribes from notification emails with a link token", async () => {
+		const user = agent();
+		const account = await user.signUp("Unsubscribe User", emailFor(runId, "unsubscribe"));
+		const token = `unsub-${crypto.randomUUID()}`;
+
+		await user.rpcData<NotificationPreferences>("notifications/updatePreferences", {
+			emailDigestEnabled: true,
+			mutedTypes: ["ROUND_OPENED"],
+		});
+		await execute(
+			`update notification_preferences set email_unsubscribe_token = $1 where user_id = $2`,
+			[token, account.id],
+		);
+
+		const result = await agent().rpcData<{ readonly unsubscribed: boolean }>(
+			"notifications/unsubscribe",
+			{ token },
+		);
+		expect(result.unsubscribed).toBe(true);
+
+		const preferences = await user.rpcData<NotificationPreferences>("notifications/getPreferences");
+		expect(preferences).toMatchObject({
+			emailDigestEnabled: false,
+			mutedTypes: ["ROUND_OPENED"],
+		});
+
+		const invalid = await agent().rpc("notifications/unsubscribe", {
+			token: "missing-unsubscribe-token-123456",
+		});
+		expect(invalid.status).toBe(404);
+
+		const shortToken = await agent().rpc("notifications/unsubscribe", { token: "short" });
+		expect(shortToken.status).toBe(400);
+	});
+
 	it("exports the authenticated user's data and rejects anonymous exports", async () => {
 		const user = agent();
 		const email = emailFor(runId, "export");

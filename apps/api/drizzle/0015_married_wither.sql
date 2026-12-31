@@ -1,0 +1,2 @@
+ALTER TABLE "notification_preferences" ADD COLUMN "email_unsubscribe_token" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "uq_notification_preferences_unsubscribe_token" ON "notification_preferences" USING btree ("email_unsubscribe_token");

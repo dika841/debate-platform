@@ -8,10 +8,12 @@ import {
 	roomMemberships,
 	roomResults,
 	roundResults,
+	roundSubmissions,
 	roundVotes,
 } from "@app/database/schema";
 import { createLogger, redactError } from "@app/logger";
 import {
+	MEMBERSHIP_ROLE,
 	NOTIFICATION_TYPE,
 	REPORT_STATUS,
 	RESULT_OUTCOME,
@@ -20,7 +22,7 @@ import {
 	TEAM_SIDE,
 	type ResultOutcome,
 } from "@app/shared";
-import { and, asc, eq, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import {
 	dispatchPendingNotifications,
 	type NotificationDispatchEnv,
@@ -30,9 +32,12 @@ export const JOBS = {
 	ROUND_DEADLINE: "round.deadline",
 	VOTING_CLOSE: "voting.close",
 	RESULTS_FINALIZE: "results.finalize",
+	DEADLINE_REMINDERS: "deadline.reminders",
 	NOTIFICATION_DISPATCH: "notification.dispatch",
 	RETENTION_CLEANUP: "retention.cleanup",
 } as const;
+
+export const DEFAULT_DEADLINE_REMINDER_MINUTES = 15;
 
 export type JobName = (typeof JOBS)[keyof typeof JOBS];
 
@@ -44,6 +49,7 @@ export type JobResult = {
 
 export type JobEnv = NotificationDispatchEnv & {
 	readonly DATABASE_URL?: string;
+	readonly DEADLINE_REMINDER_MINUTES?: string;
 	readonly NOTIFICATION_RETENTION_DAYS?: string;
 	readonly REPORT_RETENTION_DAYS?: string;
 	readonly AUDIT_RETENTION_DAYS?: string;
@@ -54,40 +60,53 @@ export const logger = createLogger({
 	base: { service: "worker" },
 });
 
-const notifyRoom = async (
+type NotificationDraft = {
+	readonly roomId: string;
+	readonly type: (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
+	readonly title: string;
+	readonly body: string;
+	readonly roundId: string | null;
+};
+
+const notifyUsers = async (
 	tx: DatabaseTransaction,
-	input: {
-		readonly roomId: string;
-		readonly hostId: string;
-		readonly type: (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
-		readonly title: string;
-		readonly body: string;
-		readonly roundId: string | null;
-	},
+	userIds: readonly string[],
+	draft: NotificationDraft,
 	now: Date,
-): Promise<void> => {
-	const members = await tx
-		.select({ userId: roomMemberships.userId })
-		.from(roomMemberships)
-		.where(eq(roomMemberships.roomId, input.roomId));
-	const recipients = [...new Set([input.hostId, ...members.map((member) => member.userId)])];
+): Promise<number> => {
+	const recipients = [...new Set(userIds)];
 
 	if (recipients.length === 0) {
-		return;
+		return 0;
 	}
 
 	await tx.insert(notifications).values(
 		recipients.map((userId) => ({
 			id: crypto.randomUUID(),
 			userId,
-			type: input.type,
-			title: input.title,
-			body: input.body,
-			roomId: input.roomId,
-			roundId: input.roundId,
+			type: draft.type,
+			title: draft.title,
+			body: draft.body,
+			roomId: draft.roomId,
+			roundId: draft.roundId,
 			createdAt: now,
 		})),
 	);
+
+	return recipients.length;
+};
+
+const notifyRoom = async (
+	tx: DatabaseTransaction,
+	input: NotificationDraft & { readonly hostId: string },
+	now: Date,
+): Promise<void> => {
+	const members = await tx
+		.select({ userId: roomMemberships.userId })
+		.from(roomMemberships)
+		.where(eq(roomMemberships.roomId, input.roomId));
+
+	await notifyUsers(tx, [input.hostId, ...members.map((member) => member.userId)], input, now);
 };
 
 const openVotingForExpiredRounds = async (
@@ -468,6 +487,177 @@ const autoFinalizeResults = async (
 	}
 };
 
+const sendDeadlineReminders = async (
+	databaseUrl: string,
+	now: Date,
+	reminderMinutes: number,
+): Promise<{ submission: number; voting: number }> => {
+	const handle = databaseCreate(databaseUrl);
+	const windowEnd = new Date(now.getTime() + reminderMinutes * 60_000);
+
+	try {
+		return await handle.db.transaction(async (tx) => {
+			let submissionSent = 0;
+			let votingSent = 0;
+
+			const openRounds = await tx
+				.select({
+					id: debateRounds.id,
+					roomId: debateRounds.roomId,
+					roundNumber: debateRounds.roundNumber,
+					submissionDeadline: debateRounds.submissionDeadline,
+				})
+				.from(debateRounds)
+				.innerJoin(debateRooms, eq(debateRounds.roomId, debateRooms.id))
+				.where(
+					and(
+						eq(debateRounds.status, ROUND_STATUS.OPEN),
+						eq(debateRooms.status, ROOM_STATUS.IN_PROGRESS),
+						isNotNull(debateRounds.submissionDeadline),
+						gt(debateRounds.submissionDeadline, now),
+						lte(debateRounds.submissionDeadline, windowEnd),
+						isNull(debateRounds.submissionReminderSentAt),
+					),
+				)
+				.orderBy(asc(debateRounds.id))
+				.limit(100);
+
+			for (const round of openRounds) {
+				const marked = await tx
+					.update(debateRounds)
+					.set({ submissionReminderSentAt: now })
+					.where(and(eq(debateRounds.id, round.id), isNull(debateRounds.submissionReminderSentAt)))
+					.returning({ id: debateRounds.id });
+
+				if (marked.length === 0 || !round.submissionDeadline) {
+					continue;
+				}
+
+				const pending = await tx
+					.select({ userId: roomMemberships.userId })
+					.from(roomMemberships)
+					.leftJoin(
+						roundSubmissions,
+						and(
+							eq(roundSubmissions.roundId, round.id),
+							eq(roundSubmissions.authorId, roomMemberships.userId),
+						),
+					)
+					.where(
+						and(
+							eq(roomMemberships.roomId, round.roomId),
+							eq(roomMemberships.role, MEMBERSHIP_ROLE.PARTICIPANT),
+							isNull(roundSubmissions.id),
+						),
+					);
+				const remaining = Math.max(
+					1,
+					Math.ceil((round.submissionDeadline.getTime() - now.getTime()) / 60_000),
+				);
+
+				submissionSent += await notifyUsers(
+					tx,
+					pending.map((member) => member.userId),
+					{
+						roomId: round.roomId,
+						type: NOTIFICATION_TYPE.DEADLINE_REMINDER,
+						title: "Submission deadline approaching",
+						body: `Round ${round.roundNumber} submissions are due in about ${remaining} minutes.`,
+						roundId: round.id,
+					},
+					now,
+				);
+			}
+
+			const votingRounds = await tx
+				.select({
+					id: debateRounds.id,
+					roomId: debateRounds.roomId,
+					hostId: debateRooms.hostId,
+					roundNumber: debateRounds.roundNumber,
+					votingDeadline: debateRounds.votingDeadline,
+					spectatorVotingEnabled: debateRooms.spectatorVotingEnabled,
+				})
+				.from(debateRounds)
+				.innerJoin(debateRooms, eq(debateRounds.roomId, debateRooms.id))
+				.where(
+					and(
+						eq(debateRounds.status, ROUND_STATUS.VOTING),
+						eq(debateRooms.status, ROOM_STATUS.IN_PROGRESS),
+						isNotNull(debateRounds.votingDeadline),
+						gt(debateRounds.votingDeadline, now),
+						lte(debateRounds.votingDeadline, windowEnd),
+						isNull(debateRounds.votingReminderSentAt),
+					),
+				)
+				.orderBy(asc(debateRounds.id))
+				.limit(100);
+
+			for (const round of votingRounds) {
+				const marked = await tx
+					.update(debateRounds)
+					.set({ votingReminderSentAt: now })
+					.where(and(eq(debateRounds.id, round.id), isNull(debateRounds.votingReminderSentAt)))
+					.returning({ id: debateRounds.id });
+
+				if (marked.length === 0 || !round.votingDeadline) {
+					continue;
+				}
+
+				const [hostVote] = await tx
+					.select({ id: roundVotes.id })
+					.from(roundVotes)
+					.where(and(eq(roundVotes.roundId, round.id), eq(roundVotes.voterId, round.hostId)))
+					.limit(1);
+				const pendingSpectators = round.spectatorVotingEnabled
+					? await tx
+							.select({ userId: roomMemberships.userId })
+							.from(roomMemberships)
+							.leftJoin(
+								roundVotes,
+								and(
+									eq(roundVotes.roundId, round.id),
+									eq(roundVotes.voterId, roomMemberships.userId),
+								),
+							)
+							.where(
+								and(
+									eq(roomMemberships.roomId, round.roomId),
+									eq(roomMemberships.role, MEMBERSHIP_ROLE.SPECTATOR),
+									isNull(roundVotes.id),
+								),
+							)
+					: [];
+				const recipientIds = [
+					...(hostVote ? [] : [round.hostId]),
+					...pendingSpectators.map((spectator) => spectator.userId),
+				];
+				const remaining = Math.max(
+					1,
+					Math.ceil((round.votingDeadline.getTime() - now.getTime()) / 60_000),
+				);
+
+				votingSent += await notifyUsers(
+					tx,
+					recipientIds,
+					{
+						roomId: round.roomId,
+						type: NOTIFICATION_TYPE.DEADLINE_REMINDER,
+						title: "Voting deadline approaching",
+						body: `Round ${round.roundNumber} voting closes in about ${remaining} minutes.`,
+						roundId: round.id,
+					},
+					now,
+				);
+			}
+
+			return { submission: submissionSent, voting: votingSent };
+		});
+	} finally {
+		await handle.close();
+	}
+};
+
 const retentionDays = (value: string | undefined, fallback: number): number => {
 	const parsed = Number(value);
 	return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
@@ -539,6 +729,7 @@ export const runScheduledJobs = async (
 			failed(JOBS.ROUND_DEADLINE, "DATABASE_URL is not configured"),
 			failed(JOBS.VOTING_CLOSE, "DATABASE_URL is not configured"),
 			failed(JOBS.RESULTS_FINALIZE, "DATABASE_URL is not configured"),
+			failed(JOBS.DEADLINE_REMINDERS, "DATABASE_URL is not configured"),
 			failed(JOBS.NOTIFICATION_DISPATCH, "DATABASE_URL is not configured"),
 			failed(JOBS.RETENTION_CLEANUP, "DATABASE_URL is not configured"),
 		);
@@ -591,6 +782,27 @@ export const runScheduledJobs = async (
 	} catch (error) {
 		logger.error({ err: redactError(error) }, "job.results_finalize.failed");
 		results.push(failed(JOBS.RESULTS_FINALIZE, "results finalize job failed"));
+	}
+
+	try {
+		const reminders = await sendDeadlineReminders(
+			env.DATABASE_URL,
+			now,
+			retentionDays(env.DEADLINE_REMINDER_MINUTES, DEFAULT_DEADLINE_REMINDER_MINUTES),
+		);
+		const total = reminders.submission + reminders.voting;
+
+		results.push({
+			name: JOBS.DEADLINE_REMINDERS,
+			executed: total > 0,
+			reason:
+				total > 0
+					? `sent ${reminders.submission} submission reminder(s), ${reminders.voting} voting reminder(s)`
+					: "no upcoming deadlines",
+		});
+	} catch (error) {
+		logger.error({ err: redactError(error) }, "job.deadline_reminders.failed");
+		results.push(failed(JOBS.DEADLINE_REMINDERS, "deadline reminders job failed"));
 	}
 
 	try {

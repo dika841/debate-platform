@@ -56,5 +56,15 @@ export const createDrizzleNotificationPreferencesRepository = (
 
 			return rowToRecord(row);
 		},
+
+		async unsubscribeByToken(token: string, updatedAt: Date) {
+			const updated = await db
+				.update(notificationPreferences)
+				.set({ emailDigestEnabled: false, updatedAt })
+				.where(eq(notificationPreferences.emailUnsubscribeToken, token))
+				.returning({ userId: notificationPreferences.userId });
+
+			return updated.length > 0;
+		},
 	};
 };

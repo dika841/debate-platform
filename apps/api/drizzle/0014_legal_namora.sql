@@ -1,0 +1,2 @@
+ALTER TABLE "debate_rounds" ADD COLUMN "submission_reminder_sent_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "debate_rounds" ADD COLUMN "voting_reminder_sent_at" timestamp with time zone;

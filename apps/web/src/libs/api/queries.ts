@@ -426,6 +426,17 @@ export const useUpdateNotificationPreferences = () => {
 	});
 };
 
+export const useUnsubscribeEmails = () => {
+	const invalidateNotifications = useInvalidateNotifications();
+
+	return useMutation({
+		...orpc.notifications.unsubscribe.mutationOptions(),
+		onSuccess: async () => {
+			await invalidateNotifications();
+		},
+	});
+};
+
 export const useInvalidateAccount = () => {
 	const queryClient = useQueryClient();
 

@@ -58,5 +58,6 @@ describe("workerEnvSchema", () => {
 		expect(parsed.WEB_ORIGIN).toBe("http://localhost:5173");
 		expect(parsed.EMAIL_FROM).toBe("Debate Platform <no-reply@example.com>");
 		expect(parsed.RESEND_API_KEY).toBeUndefined();
+		expect(parsed.DEADLINE_REMINDER_MINUTES).toBe(15);
 	});
 });

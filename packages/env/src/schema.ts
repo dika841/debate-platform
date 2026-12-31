@@ -97,6 +97,7 @@ export const workerEnvSchema = z.object({
 	WEB_ORIGIN: z.string().url().default("http://localhost:5173"),
 	RESEND_API_KEY: z.string().min(1).optional(),
 	EMAIL_FROM: z.string().min(3).default("Debate Platform <no-reply@example.com>"),
+	DEADLINE_REMINDER_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
 });
 
 export const webEnvSchema = z.object({

@@ -4,6 +4,7 @@ import {
 	markAllNotificationsReadOutputSchema,
 	notificationPreferencesSchema,
 	notificationSchema,
+	unsubscribeNotificationsInputSchema,
 	updateNotificationPreferencesInputSchema,
 } from "./notifications.ts";
 
@@ -86,5 +87,12 @@ describe("notifications contract", () => {
 				mutedTypes: ["UNKNOWN"],
 			}),
 		).toThrow();
+	});
+
+	it("validates unsubscribe tokens", () => {
+		expect(unsubscribeNotificationsInputSchema.parse({ token: "  0123456789abcdef  " })).toEqual({
+			token: "0123456789abcdef",
+		});
+		expect(() => unsubscribeNotificationsInputSchema.parse({ token: "short" })).toThrow();
 	});
 });

@@ -17,6 +17,15 @@ export const NOTIFICATION = {
 	preferencesSaving: "Saving preferences…",
 	preferencesSaved: "Email preferences updated.",
 	preferencesLoadError: "Could not load email preferences.",
+	unsubscribeTitle: "Unsubscribe from emails",
+	unsubscribeDescription:
+		"Turn off notification email digests for your account. In-app notifications continue to work.",
+	unsubscribeButton: "Unsubscribe from email digests",
+	unsubscribing: "Unsubscribing…",
+	unsubscribeSuccess:
+		"You have been unsubscribed from notification email digests. You can re-enable them anytime in Notifications.",
+	unsubscribeInvalid: "This unsubscribe link is invalid or incomplete.",
+	unsubscribeBack: "Back to debates",
 	preferencesType: {
 		MEMBER_JOINED: "Members joining my debates",
 		MEMBER_REMOVED: "Removed from a debate",
@@ -24,6 +33,7 @@ export const NOTIFICATION = {
 		DEBATE_STARTED: "Debate started",
 		ROUND_OPENED: "New rounds opened",
 		ROUND_VOTING: "Voting opened",
+		DEADLINE_REMINDER: "Deadline reminders",
 		ROUND_RESULT: "Round results",
 		ROOM_RESULT: "Debate results",
 		REPORT_CREATED: "New moderation reports",

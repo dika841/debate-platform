@@ -15,6 +15,7 @@
 		"NODE_ENV": "production",
 		"CLOUDFLARE": "true",
 		"WEB_ORIGIN": "https://debate.randika.dev",
-		"EMAIL_FROM": "Debate Platform <no-reply@debate.randika.dev>"
+		"EMAIL_FROM": "Debate Platform <no-reply@debate.randika.dev>",
+		"DEADLINE_REMINDER_MINUTES": "15"
 	}
 }

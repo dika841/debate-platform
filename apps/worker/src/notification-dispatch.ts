@@ -1,4 +1,4 @@
-import { databaseCreate } from "@app/database";
+import { type Database, databaseCreate } from "@app/database";
 import { notificationPreferences, notifications, users } from "@app/database/schema";
 import { type Logger, redactError } from "@app/logger";
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
@@ -35,8 +35,11 @@ export type NotificationRecipient = {
 	readonly userId: string;
 	readonly email: string;
 	readonly displayName: string;
+	readonly unsubscribeToken: string;
 	readonly notifications: readonly PendingNotificationRow[];
 };
+
+export type GroupedNotificationRecipient = Omit<NotificationRecipient, "unsubscribeToken">;
 
 export type NotificationDigestLimits = {
 	readonly perUser: number;
@@ -78,7 +81,7 @@ const joinUrl = (origin: string, path: string): string =>
 export const groupPendingNotifications = (
 	rows: readonly PendingNotificationRow[],
 	limits: NotificationDigestLimits = DEFAULT_NOTIFICATION_DIGEST_LIMITS,
-): NotificationRecipient[] => {
+): GroupedNotificationRecipient[] => {
 	const recipients = new Map<
 		string,
 		{
@@ -131,6 +134,10 @@ export const renderNotificationDigest = (
 		return `- ${notification.title}: ${notification.body}${link}`;
 	});
 	const greeting = recipient.displayName.trim() || "debater";
+	const unsubscribeUrl = joinUrl(
+		webOrigin,
+		`/unsubscribe?token=${encodeURIComponent(recipient.unsubscribeToken)}`,
+	);
 	const text = [
 		`Hi ${greeting},`,
 		"",
@@ -139,9 +146,77 @@ export const renderNotificationDigest = (
 		...lines,
 		"",
 		`Open your notifications: ${joinUrl(webOrigin, "/notifications")}`,
+		`Unsubscribe from email digests: ${unsubscribeUrl}`,
 	].join("\n");
 
 	return { subject, text };
+};
+
+const ensureUnsubscribeTokens = async (
+	db: Database,
+	userIds: readonly string[],
+	now: Date,
+): Promise<Map<string, string>> => {
+	const unique = [...new Set(userIds)];
+	const tokens = new Map<string, string>();
+
+	if (unique.length === 0) {
+		return tokens;
+	}
+
+	const existing = await db
+		.select({
+			userId: notificationPreferences.userId,
+			token: notificationPreferences.emailUnsubscribeToken,
+		})
+		.from(notificationPreferences)
+		.where(inArray(notificationPreferences.userId, unique));
+
+	for (const row of existing) {
+		if (row.token) {
+			tokens.set(row.userId, row.token);
+		}
+	}
+
+	const missing = unique.filter((userId) => !tokens.has(userId));
+
+	if (missing.length === 0) {
+		return tokens;
+	}
+
+	await db
+		.insert(notificationPreferences)
+		.values(
+			missing.map((userId) => ({
+				userId,
+				emailDigestEnabled: true,
+				mutedTypes: [],
+				emailUnsubscribeToken: crypto.randomUUID(),
+				updatedAt: now,
+			})),
+		)
+		.onConflictDoUpdate({
+			target: notificationPreferences.userId,
+			set: {
+				emailUnsubscribeToken: sql`coalesce(${notificationPreferences.emailUnsubscribeToken}, excluded.email_unsubscribe_token)`,
+			},
+		});
+
+	const ensured = await db
+		.select({
+			userId: notificationPreferences.userId,
+			token: notificationPreferences.emailUnsubscribeToken,
+		})
+		.from(notificationPreferences)
+		.where(inArray(notificationPreferences.userId, missing));
+
+	for (const row of ensured) {
+		if (row.token) {
+			tokens.set(row.userId, row.token);
+		}
+	}
+
+	return tokens;
 };
 
 export const createResendEmailSender = (options: {
@@ -279,6 +354,21 @@ export const dispatchPendingNotifications = async (options: {
 			};
 		}
 
+		const tokens = await ensureUnsubscribeTokens(
+			handle.db,
+			recipients.map((recipient) => recipient.userId),
+			options.now,
+		);
+		const recipientsWithTokens = recipients.map((recipient) => {
+			const token = tokens.get(recipient.userId);
+
+			if (!token) {
+				throw new Error("Unsubscribe token missing for recipient");
+			}
+
+			return { ...recipient, unsubscribeToken: token };
+		});
+
 		const sendEmail: EmailSender = apiKey
 			? createResendEmailSender({
 					apiKey,
@@ -292,7 +382,7 @@ export const dispatchPendingNotifications = async (options: {
 					);
 				};
 
-		const delivery = await deliverNotificationDigests(recipients, {
+		const delivery = await deliverNotificationDigests(recipientsWithTokens, {
 			sendEmail,
 			webOrigin,
 			log: options.log,

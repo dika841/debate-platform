@@ -1,8 +1,9 @@
 import type {
 	NotificationPreferences as NotificationPreferencesDto,
+	UnsubscribeNotificationsResult,
 	UpdateNotificationPreferencesInput,
 } from "@app/api-contract";
-import { type Clock, systemClock } from "@app/shared";
+import { APPLICATION_ERROR_CODE, ApplicationError, type Clock, systemClock } from "@app/shared";
 import {
 	DEFAULT_NOTIFICATION_PREFERENCES,
 	normalizeMutedTypes,
@@ -55,4 +56,21 @@ export const updateNotificationPreferences = async (
 		mutedTypes: normalizeMutedTypes(saved.mutedTypes),
 		updatedAt: saved.updatedAt.toISOString(),
 	};
+};
+
+export const unsubscribeFromNotificationEmails = async (
+	deps: NotificationPreferencesDeps,
+	token: string,
+): Promise<UnsubscribeNotificationsResult> => {
+	const clock = deps.clock ?? systemClock;
+	const updated = await deps.repository.unsubscribeByToken(token, clock.now());
+
+	if (!updated) {
+		throw new ApplicationError(
+			APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND,
+			"This unsubscribe link is invalid",
+		);
+	}
+
+	return { unsubscribed: true };
 };

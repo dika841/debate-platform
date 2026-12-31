@@ -50,3 +50,16 @@ test("saves notification email digest preferences", async ({ page }) => {
 	await expect(page.getByRole("checkbox", { name: "Debate started", exact: true })).toBeChecked();
 	await expect(page.getByRole("checkbox", { name: "Debate started", exact: true })).toBeEnabled();
 });
+
+test("shows an error for an invalid unsubscribe link", async ({ page }) => {
+	await page.goto("/unsubscribe?token=invalid-token-1234567890");
+	await expect(page.getByText("Unsubscribe from emails", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Unsubscribe from email digests" }).click();
+	await expect(page.getByRole("alert")).toContainText("This unsubscribe link is invalid");
+});
+
+test("shows an incomplete state when the unsubscribe token is missing", async ({ page }) => {
+	await page.goto("/unsubscribe");
+	await expect(page.getByText("This unsubscribe link is invalid or incomplete.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Unsubscribe from email digests" })).toHaveCount(0);
+});

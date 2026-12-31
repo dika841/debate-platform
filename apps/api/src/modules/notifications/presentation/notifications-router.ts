@@ -9,6 +9,7 @@ import {
 } from "../application/use-cases/notifications.ts";
 import {
 	getNotificationPreferences,
+	unsubscribeFromNotificationEmails,
 	updateNotificationPreferences,
 } from "../application/use-cases/notification-preferences.ts";
 import { createDrizzleNotificationPreferencesRepository } from "../infrastructure/persistence/drizzle-notification-preferences-repository.ts";
@@ -70,6 +71,14 @@ export const notificationsRouter = {
 
 		try {
 			return await updateNotificationPreferences(preferencesDepsFrom(context), userId, input);
+		} catch (error) {
+			return toOrpcError(error);
+		}
+	}),
+
+	unsubscribe: os.notifications.unsubscribe.handler(async ({ context, input }) => {
+		try {
+			return await unsubscribeFromNotificationEmails(preferencesDepsFrom(context), input.token);
 		} catch (error) {
 			return toOrpcError(error);
 		}

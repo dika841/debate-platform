@@ -15,6 +15,7 @@ import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedModerationRouteImport } from './routes/_authenticated/moderation'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as PublicHealthRouteImport } from './routes/_public/health'
+import { Route as PublicUnsubscribeRouteImport } from './routes/_public/unsubscribe'
 import { Route as AuthenticatedNotificationsIndexRouteImport } from './routes/_authenticated/notifications/index'
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedRoomsIndexRouteImport } from './routes/_authenticated/rooms/index'
@@ -53,6 +54,11 @@ const PublicIndexRoute = PublicIndexRouteImport.update({
 const PublicHealthRoute = PublicHealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => PublicRouteRoute,
+} as any)
+const PublicUnsubscribeRoute = PublicUnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => PublicRouteRoute,
 } as any)
 const AuthenticatedNotificationsIndexRoute =
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuthenticatedAuditRoute
   '/moderation': typeof AuthenticatedModerationRoute
   '/health': typeof PublicHealthRoute
+  '/unsubscribe': typeof PublicUnsubscribeRoute
   '/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/rooms/$roomId': typeof PublicRoomsRoomIdRoute
   '/users/$username': typeof PublicUsersUsernameRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AuthenticatedAuditRoute
   '/moderation': typeof AuthenticatedModerationRoute
   '/health': typeof PublicHealthRoute
+  '/unsubscribe': typeof PublicUnsubscribeRoute
   '/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/rooms/$roomId': typeof PublicRoomsRoomIdRoute
   '/users/$username': typeof PublicUsersUsernameRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/moderation': typeof AuthenticatedModerationRoute
   '/_public/health': typeof PublicHealthRoute
+  '/_public/unsubscribe': typeof PublicUnsubscribeRoute
   '/_public/': typeof PublicIndexRoute
   '/_authenticated/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/_public/rooms/$roomId': typeof PublicRoomsRoomIdRoute
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/moderation'
     | '/health'
+    | '/unsubscribe'
     | '/rooms/new'
     | '/rooms/$roomId'
     | '/users/$username'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/moderation'
     | '/health'
+    | '/unsubscribe'
     | '/rooms/new'
     | '/rooms/$roomId'
     | '/users/$username'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/_authenticated/audit'
     | '/_authenticated/moderation'
     | '/_public/health'
+    | '/_public/unsubscribe'
     | '/_public/'
     | '/_authenticated/rooms/new'
     | '/_public/rooms/$roomId'
@@ -273,6 +285,13 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/health'
       preLoaderRoute: typeof PublicHealthRouteImport
+      parentRoute: typeof PublicRouteRoute
+    }
+    '/_public/unsubscribe': {
+      id: '/_public/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof PublicUnsubscribeRouteImport
       parentRoute: typeof PublicRouteRoute
     }
     '/_authenticated/notifications/': {
@@ -380,6 +399,7 @@ const AuthenticatedRouteRouteWithChildren =
 
 interface PublicRouteRouteChildren {
   PublicHealthRoute: typeof PublicHealthRoute
+  PublicUnsubscribeRoute: typeof PublicUnsubscribeRoute
   PublicIndexRoute: typeof PublicIndexRoute
   PublicRoomsRoomIdRoute: typeof PublicRoomsRoomIdRoute
   PublicUsersUsernameRoute: typeof PublicUsersUsernameRoute
@@ -391,6 +411,7 @@ interface PublicRouteRouteChildren {
 
 const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicHealthRoute: PublicHealthRoute,
+  PublicUnsubscribeRoute: PublicUnsubscribeRoute,
   PublicIndexRoute: PublicIndexRoute,
   PublicRoomsRoomIdRoute: PublicRoomsRoomIdRoute,
   PublicUsersUsernameRoute: PublicUsersUsernameRoute,
