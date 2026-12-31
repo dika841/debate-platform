@@ -427,6 +427,15 @@ export const notifications = pgTable(
 	],
 );
 
+export const notificationPreferences = pgTable("notification_preferences", {
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	emailDigestEnabled: boolean("email_digest_enabled").notNull().default(true),
+	mutedTypes: jsonb("muted_types").$type<string[]>().notNull().default([]),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const notificationsRelations = relations(notifications, ({ one }) => ({
 	user: one(users, {
 		fields: [notifications.userId],
@@ -439,6 +448,13 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 	round: one(debateRounds, {
 		fields: [notifications.roundId],
 		references: [debateRounds.id],
+	}),
+}));
+
+export const notificationPreferencesRelations = relations(notificationPreferences, ({ one }) => ({
+	user: one(users, {
+		fields: [notificationPreferences.userId],
+		references: [users.id],
 	}),
 }));
 

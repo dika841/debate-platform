@@ -92,6 +92,13 @@
       "when": 1798352600319,
       "tag": "0012_brown_johnny_blaze",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798691389657,
+      "tag": "0013_abnormal_tarot",
+      "breakpoints": true
     }
   ]
 }

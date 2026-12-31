@@ -7,12 +7,21 @@ import {
 	markAllNotificationsRead,
 	markNotificationRead,
 } from "../application/use-cases/notifications.ts";
+import {
+	getNotificationPreferences,
+	updateNotificationPreferences,
+} from "../application/use-cases/notification-preferences.ts";
+import { createDrizzleNotificationPreferencesRepository } from "../infrastructure/persistence/drizzle-notification-preferences-repository.ts";
 import { createDrizzleNotificationRepository } from "../infrastructure/persistence/drizzle-notification-repository.ts";
 
 const os = implement(contract).$context<OrpcContext>();
 
 const depsFrom = (context: OrpcContext) => ({
 	repository: createDrizzleNotificationRepository(context.db),
+});
+
+const preferencesDepsFrom = (context: OrpcContext) => ({
+	repository: createDrizzleNotificationPreferencesRepository(context.db),
 });
 
 export const notificationsRouter = {
@@ -41,6 +50,26 @@ export const notificationsRouter = {
 
 		try {
 			return await markAllNotificationsRead(depsFrom(context), userId);
+		} catch (error) {
+			return toOrpcError(error);
+		}
+	}),
+
+	getPreferences: os.notifications.getPreferences.handler(async ({ context }) => {
+		const userId = requireUserId(context);
+
+		try {
+			return await getNotificationPreferences(preferencesDepsFrom(context), userId);
+		} catch (error) {
+			return toOrpcError(error);
+		}
+	}),
+
+	updatePreferences: os.notifications.updatePreferences.handler(async ({ context, input }) => {
+		const userId = requireUserId(context);
+
+		try {
+			return await updateNotificationPreferences(preferencesDepsFrom(context), userId, input);
 		} catch (error) {
 			return toOrpcError(error);
 		}

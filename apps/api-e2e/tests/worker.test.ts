@@ -50,11 +50,20 @@ const insertNotification = async (input: {
 	readonly body: string;
 	readonly createdAt: Date;
 	readonly readAt?: Date | null;
+	readonly type?: string;
 }): Promise<void> => {
 	await execute(
 		`insert into notifications (id, user_id, type, title, body, read_at, created_at)
-		 values ($1, $2, 'ROUND_OPENED', $3, $4, $5, $6)`,
-		[input.id, input.userId, input.title, input.body, input.readAt ?? null, input.createdAt],
+		 values ($1, $2, $3, $4, $5, $6, $7)`,
+		[
+			input.id,
+			input.userId,
+			input.type ?? "ROUND_OPENED",
+			input.title,
+			input.body,
+			input.readAt ?? null,
+			input.createdAt,
+		],
 	);
 };
 
@@ -331,5 +340,107 @@ describe.skipIf(!databaseUrl)("worker automation integration", () => {
 			[host.id, roundTwoId],
 		);
 		expect(openedNotifications).toHaveLength(1);
+	});
+
+	it("skips digests for disabled users and muted notification types", async () => {
+		const url = databaseUrl as string;
+		const now = new Date("2026-08-02T12:00:00.000Z");
+		const earlier = new Date(now.getTime() - 5 * 60_000);
+		const disabled = await createUser(crypto.randomUUID(), "Digest Off", "worker-digest-off", now);
+		const partial = await createUser(
+			crypto.randomUUID(),
+			"Digest Partial",
+			"worker-digest-partial",
+			now,
+		);
+
+		await execute(`update notifications set read_at = $1 where read_at is null`, [now]);
+		await execute(
+			`insert into notification_preferences (user_id, email_digest_enabled, muted_types, updated_at)
+			 values ($1, false, $2::jsonb, $3)`,
+			[disabled.id, "[]", now],
+		);
+		await execute(
+			`insert into notification_preferences (user_id, email_digest_enabled, muted_types, updated_at)
+			 values ($1, true, $2::jsonb, $3)`,
+			[partial.id, '["ROUND_OPENED"]', now],
+		);
+
+		const disabledId = crypto.randomUUID();
+		const mutedId = crypto.randomUUID();
+		const includedId = crypto.randomUUID();
+
+		await insertNotification({
+			id: disabledId,
+			userId: disabled.id,
+			title: "Digest disabled",
+			body: "This user turned off email digests.",
+			createdAt: earlier,
+		});
+		await insertNotification({
+			id: mutedId,
+			userId: partial.id,
+			title: "Muted round opened",
+			body: "This notification type is muted.",
+			createdAt: earlier,
+		});
+		await insertNotification({
+			id: includedId,
+			userId: partial.id,
+			type: "DEBATE_STARTED",
+			title: "Debate started event",
+			body: "This notification type is still included.",
+			createdAt: earlier,
+		});
+
+		const requests: {
+			readonly to: string;
+			readonly text: string;
+		}[] = [];
+		const fetchImpl: typeof fetch = async (_input, init) => {
+			const body = JSON.parse(String(init?.body)) as {
+				readonly to: string;
+				readonly text: string;
+			};
+			requests.push({ to: body.to, text: body.text });
+			return new Response(null, { status: 200 });
+		};
+		const env = {
+			NODE_ENV: "test",
+			DATABASE_URL: url,
+			RESEND_API_KEY: "re_test",
+			WEB_ORIGIN: "https://debate.example.com",
+			fetchImpl,
+		};
+
+		const results = await runScheduledJobs(now, env);
+		expect(results.find((result) => result.name === JOBS.NOTIFICATION_DISPATCH)).toEqual({
+			name: JOBS.NOTIFICATION_DISPATCH,
+			executed: true,
+			reason: "delivered 1 email(s) for 1 notification(s)",
+		});
+		expect(requests).toHaveLength(1);
+		expect(requests[0]?.to).toBe(partial.email);
+		expect(requests[0]?.text).toContain(
+			"- Debate started event: This notification type is still included.",
+		);
+		expect(requests[0]?.text).not.toContain("Muted round opened");
+
+		const rows = await query<NotificationRow>(
+			`select id, emailed_at from notifications where id = any($1::text[]) order by id`,
+			[[disabledId, mutedId, includedId]],
+		);
+		const emailedAtById = new Map(rows.map((row) => [row.id, row.emailed_at?.getTime() ?? null]));
+		expect(emailedAtById.get(disabledId)).toBeNull();
+		expect(emailedAtById.get(mutedId)).toBeNull();
+		expect(emailedAtById.get(includedId)).toBe(now.getTime());
+
+		const rerun = await runScheduledJobs(now, env);
+		expect(rerun.find((result) => result.name === JOBS.NOTIFICATION_DISPATCH)).toEqual({
+			name: JOBS.NOTIFICATION_DISPATCH,
+			executed: false,
+			reason: "no pending notifications",
+		});
+		expect(requests).toHaveLength(1);
 	});
 });

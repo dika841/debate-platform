@@ -1,7 +1,7 @@
 import { NOTIFICATION_TYPE } from "@app/shared";
 import { z } from "zod";
 
-export const notificationTypeSchema = z.enum([
+export const NOTIFICATION_TYPES = [
 	NOTIFICATION_TYPE.MEMBER_JOINED,
 	NOTIFICATION_TYPE.ASSIGNMENT_FINALIZED,
 	NOTIFICATION_TYPE.DEBATE_STARTED,
@@ -11,7 +11,9 @@ export const notificationTypeSchema = z.enum([
 	NOTIFICATION_TYPE.ROOM_RESULT,
 	NOTIFICATION_TYPE.REPORT_CREATED,
 	NOTIFICATION_TYPE.REPORT_RESOLVED,
-]);
+] as const;
+
+export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 
 export const notificationSchema = z.object({
 	id: z.string(),
@@ -44,5 +46,23 @@ export const markAllNotificationsReadOutputSchema = z.object({
 	updated: z.number().int().nonnegative(),
 });
 
+export const notificationPreferencesSchema = z.object({
+	emailDigestEnabled: z.boolean(),
+	mutedTypes: z.array(notificationTypeSchema),
+	updatedAt: z.string().nullable(),
+});
+
+export const updateNotificationPreferencesInputSchema = z.object({
+	emailDigestEnabled: z.boolean(),
+	mutedTypes: z
+		.array(notificationTypeSchema)
+		.refine((types) => new Set(types).size === types.length, "Duplicate notification types"),
+});
+
 export type Notification = z.infer<typeof notificationSchema>;
 export type ListNotificationsResult = z.infer<typeof listNotificationsOutputSchema>;
+export type NotificationTypeValue = z.infer<typeof notificationTypeSchema>;
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
+export type UpdateNotificationPreferencesInput = z.infer<
+	typeof updateNotificationPreferencesInputSchema
+>;

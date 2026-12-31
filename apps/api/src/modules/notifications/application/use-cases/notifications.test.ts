@@ -13,6 +13,14 @@ import {
 	markAllNotificationsRead,
 	markNotificationRead,
 } from "./notifications.ts";
+import {
+	getNotificationPreferences,
+	updateNotificationPreferences,
+} from "./notification-preferences.ts";
+import type {
+	NotificationPreferencesRecord,
+	NotificationPreferencesRepository,
+} from "../ports/notification-preferences-repository.ts";
 
 const NOW = new Date("2026-07-01T10:00:00.000Z");
 
@@ -143,6 +151,63 @@ describe("notification use cases", () => {
 		await expect(
 			markNotificationRead({ repository: harness.repository, clock }, "user-2", "n1"),
 		).rejects.toMatchObject({ code: "RESOURCE_NOT_FOUND" });
+	});
+});
+
+describe("notification preference use cases", () => {
+	const createPreferencesRepository = () => {
+		let stored: NotificationPreferencesRecord | null = null;
+
+		const repository: NotificationPreferencesRepository = {
+			findByUserId: async (userId) => (stored && stored.userId === userId ? stored : null),
+			upsert: async (input) => {
+				stored = {
+					userId: input.userId,
+					emailDigestEnabled: input.emailDigestEnabled,
+					mutedTypes: input.mutedTypes,
+					updatedAt: input.updatedAt,
+				};
+				return stored;
+			},
+		};
+
+		return { repository };
+	};
+
+	it("returns defaults when the user has not saved preferences", async () => {
+		const harness = createPreferencesRepository();
+
+		const result = await getNotificationPreferences(
+			{ repository: harness.repository, clock },
+			"user-1",
+		);
+
+		expect(result).toEqual({ emailDigestEnabled: true, mutedTypes: [], updatedAt: null });
+	});
+
+	it("normalizes and persists muted types into canonical order", async () => {
+		const harness = createPreferencesRepository();
+
+		const saved = await updateNotificationPreferences(
+			{ repository: harness.repository, clock },
+			"user-1",
+			{
+				emailDigestEnabled: false,
+				mutedTypes: [NOTIFICATION_TYPE.ROUND_VOTING, NOTIFICATION_TYPE.ROUND_OPENED],
+			},
+		);
+
+		expect(saved).toEqual({
+			emailDigestEnabled: false,
+			mutedTypes: [NOTIFICATION_TYPE.ROUND_OPENED, NOTIFICATION_TYPE.ROUND_VOTING],
+			updatedAt: NOW.toISOString(),
+		});
+
+		const reloaded = await getNotificationPreferences(
+			{ repository: harness.repository, clock },
+			"user-1",
+		);
+		expect(reloaded).toEqual(saved);
 	});
 });
 

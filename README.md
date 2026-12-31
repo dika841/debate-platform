@@ -315,6 +315,20 @@ All planned domain slices (M2–M7) are now implemented.
 - Unit tests for digest grouping/rendering/delivery plus database-backed worker
   integration tests for email dispatch, retry and round/voting deadlines
 
+## M11 scope (notification preferences)
+
+- `notification_preferences` table with per-user email digest toggle and muted
+  notification types, created lazily on first save
+- `notifications.getPreferences` and `notifications.updatePreferences` RPCs;
+  defaults email every type, unknown types are rejected and muted types are
+  stored in canonical order
+- `/notifications` gains an email preferences card to disable the digest or
+  exclude individual update types
+- Worker email dispatch skips users with the digest disabled and mutes specific
+  notification types in SQL so they do not starve the per-tick query budget
+- Migration, unit, contract, HTTP integration, worker integration and Playwright
+  coverage for saving and enforcing preferences
+
 ## Hardening
 
 ### Rate limits
@@ -383,7 +397,8 @@ All planned domain slices (M2–M7) are now implemented.
 ### Privacy and retention
 
 - `/api/me/export` returns the authenticated user's profile, hosted rooms,
-  memberships, submissions, votes, reports and notifications as JSON.
+  memberships, submissions, votes, reports, notifications and notification
+  preferences as JSON.
 - Public profiles (`users.getPublicProfile`) require no session and expose only
   public rooms (`PUBLISHED`, `IN_PROGRESS`, `COMPLETED`) plus non-hidden
   arguments from closed rounds; no email or account identifiers beyond the
@@ -423,6 +438,9 @@ All planned domain slices (M2–M7) are now implemented.
 - The worker emails unread notifications through Resend after a short grace
   window (one digest per user, bounded per run); each notification records
   `emailedAt` once delivered and failures stay pending for the next tick.
+- Users can disable the email digest or mute specific notification types from
+  `/notifications`; muted updates remain available in-app and are skipped by
+  the worker without being marked emailed.
 - Local worker runs without `RESEND_API_KEY` log delivery instead of sending;
   production skips dispatch with an explicit job reason until a key is set.
 

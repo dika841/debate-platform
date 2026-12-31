@@ -2,6 +2,7 @@ import type { Database } from "@app/database";
 import {
 	contentReports,
 	debateRooms,
+	notificationPreferences,
 	notifications,
 	roomMemberships,
 	roundSubmissions,
@@ -37,7 +38,7 @@ export const exportUserData = async (db: Database, userId: string) => {
 		return null;
 	}
 
-	const [hostedRooms, memberships, submissions, votes, reports, userNotifications] =
+	const [hostedRooms, memberships, submissions, votes, reports, userNotifications, preferences] =
 		await Promise.all([
 			db
 				.select({
@@ -111,7 +112,18 @@ export const exportUserData = async (db: Database, userId: string) => {
 				.from(notifications)
 				.where(eq(notifications.userId, userId))
 				.orderBy(desc(notifications.createdAt)),
+			db
+				.select({
+					emailDigestEnabled: notificationPreferences.emailDigestEnabled,
+					mutedTypes: notificationPreferences.mutedTypes,
+					updatedAt: notificationPreferences.updatedAt,
+				})
+				.from(notificationPreferences)
+				.where(eq(notificationPreferences.userId, userId))
+				.limit(1),
 		]);
+
+	const notificationPreference = preferences[0] ?? null;
 
 	return {
 		exportedAt: new Date().toISOString(),
@@ -153,5 +165,12 @@ export const exportUserData = async (db: Database, userId: string) => {
 			readAt: iso(notification.readAt),
 			createdAt: notification.createdAt.toISOString(),
 		})),
+		notificationPreferences: notificationPreference
+			? {
+					emailDigestEnabled: notificationPreference.emailDigestEnabled,
+					mutedTypes: notificationPreference.mutedTypes,
+					updatedAt: notificationPreference.updatedAt.toISOString(),
+				}
+			: null,
 	};
 };

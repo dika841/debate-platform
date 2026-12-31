@@ -239,10 +239,11 @@ The worker runs four independent jobs every minute:
 - `voting.close` closes expired `VOTING` rounds, opens the next `PENDING`
   round and notifies members.
 - `notification.dispatch` selects unread notifications with `emailed_at IS
-  NULL` older than 60 seconds, joins the recipient email, groups at most 20
-  notifications per user and 50 users per tick, sends one Resend email digest
-  per user, and marks `emailed_at` only after delivery. Failures are logged with
-  redacted errors and remain pending for retry.
+  NULL` older than 60 seconds, joins the recipient email and notification
+  preferences, skips users who disabled the digest or muted that notification
+  type, groups at most 20 notifications per user and 50 users per tick, sends
+  one Resend email digest per user, and marks `emailed_at` only after delivery.
+  Failures are logged with redacted errors and remain pending for retry.
 - `retention.cleanup` removes expired read notifications, resolved reports and
   audit events.
 
@@ -250,6 +251,12 @@ Each job records its own `{ name, executed, reason }` result so one failing job
 does not stop the others. Without `DATABASE_URL` every job reports a skip;
 production without `RESEND_API_KEY` skips notification dispatch without marking
 rows as emailed, while non-production runs log dev deliveries.
+
+Notification preferences live in `notification_preferences` (one row per user,
+created on first save) and are managed through `notifications.getPreferences`
+and `notifications.updatePreferences`. Muted types are validated against the
+shared catalogue and normalized into canonical order; the worker applies the
+same filter in SQL so muted rows never consume the 500-row tick budget.
 
 ## Hardening
 

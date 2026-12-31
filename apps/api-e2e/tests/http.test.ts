@@ -7,6 +7,7 @@ import type {
 	ListRoomsResult,
 	ListRoundsResult,
 	Notification,
+	NotificationPreferences,
 	PublicProfile,
 	Report,
 	Room,
@@ -409,6 +410,40 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			limit: 1,
 		});
 		expect(afterRead.unreadCount).toBe(0);
+
+		const defaultPreferences = await host.rpcData<NotificationPreferences>(
+			"notifications/getPreferences",
+		);
+		expect(defaultPreferences).toEqual({
+			emailDigestEnabled: true,
+			mutedTypes: [],
+			updatedAt: null,
+		});
+
+		const savedPreferences = await host.rpcData<NotificationPreferences>(
+			"notifications/updatePreferences",
+			{
+				emailDigestEnabled: false,
+				mutedTypes: ["ROUND_VOTING", "ROUND_OPENED"],
+			},
+		);
+		expect(savedPreferences.emailDigestEnabled).toBe(false);
+		expect(savedPreferences.mutedTypes).toEqual(["ROUND_OPENED", "ROUND_VOTING"]);
+		expect(savedPreferences.updatedAt).not.toBeNull();
+
+		const persistedPreferences = await host.rpcData<NotificationPreferences>(
+			"notifications/getPreferences",
+		);
+		expect(persistedPreferences).toEqual(savedPreferences);
+
+		const invalidPreferences = await host.rpc("notifications/updatePreferences", {
+			emailDigestEnabled: true,
+			mutedTypes: ["UNKNOWN"],
+		});
+		expect(invalidPreferences.status).toBe(400);
+
+		const anonymousPreferences = await agent().rpc("notifications/getPreferences");
+		expect(anonymousPreferences.status).toBe(401);
 	});
 
 	it("supports reports, role separation, MFA-gated moderation and the audit log", async () => {
@@ -747,6 +782,10 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		const user = agent();
 		const email = emailFor(runId, "export");
 		await user.signUp("Export User", email);
+		await user.rpcData("notifications/updatePreferences", {
+			emailDigestEnabled: false,
+			mutedTypes: ["REPORT_CREATED"],
+		});
 
 		const exported = await user.json<{
 			readonly user: { readonly email: string };
@@ -756,6 +795,11 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			readonly votes: readonly unknown[];
 			readonly reports: readonly unknown[];
 			readonly notifications: readonly unknown[];
+			readonly notificationPreferences: {
+				readonly emailDigestEnabled: boolean;
+				readonly mutedTypes: readonly string[];
+				readonly updatedAt: string;
+			} | null;
 		}>("/api/me/export");
 
 		expect(exported.status).toBe(200);
@@ -766,6 +810,11 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		expect(exported.body.votes).toEqual([]);
 		expect(exported.body.reports).toEqual([]);
 		expect(exported.body.notifications).toEqual([]);
+		expect(exported.body.notificationPreferences).toEqual({
+			emailDigestEnabled: false,
+			mutedTypes: ["REPORT_CREATED"],
+			updatedAt: expect.any(String),
+		});
 
 		const anonymous = await agent().json("/api/me/export");
 		expect(anonymous.status).toBe(401);

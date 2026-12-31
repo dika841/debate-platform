@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	listNotificationsOutputSchema,
 	markAllNotificationsReadOutputSchema,
+	notificationPreferencesSchema,
 	notificationSchema,
+	updateNotificationPreferencesInputSchema,
 } from "./notifications.ts";
 
 const notification = {
@@ -46,5 +48,43 @@ describe("notifications contract", () => {
 
 	it("rejects unknown notification types", () => {
 		expect(() => notificationSchema.parse({ ...notification, type: "UNKNOWN" })).toThrow();
+	});
+
+	it("accepts notification preferences with a nullable update timestamp", () => {
+		const defaults = notificationPreferencesSchema.parse({
+			emailDigestEnabled: true,
+			mutedTypes: [],
+			updatedAt: null,
+		});
+		expect(defaults).toEqual({ emailDigestEnabled: true, mutedTypes: [], updatedAt: null });
+
+		const saved = notificationPreferencesSchema.parse({
+			emailDigestEnabled: false,
+			mutedTypes: ["ROUND_OPENED", "ROUND_VOTING"],
+			updatedAt: "2026-07-01T10:05:00.000Z",
+		});
+		expect(saved.mutedTypes).toEqual(["ROUND_OPENED", "ROUND_VOTING"]);
+	});
+
+	it("validates preference mutations", () => {
+		expect(
+			updateNotificationPreferencesInputSchema.parse({
+				emailDigestEnabled: false,
+				mutedTypes: ["REPORT_RESOLVED"],
+			}),
+		).toEqual({ emailDigestEnabled: false, mutedTypes: ["REPORT_RESOLVED"] });
+
+		expect(() =>
+			updateNotificationPreferencesInputSchema.parse({
+				emailDigestEnabled: true,
+				mutedTypes: ["ROUND_OPENED", "ROUND_OPENED"],
+			}),
+		).toThrow();
+		expect(() =>
+			updateNotificationPreferencesInputSchema.parse({
+				emailDigestEnabled: true,
+				mutedTypes: ["UNKNOWN"],
+			}),
+		).toThrow();
 	});
 });

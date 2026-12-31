@@ -13,9 +13,9 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as PublicRouteRouteImport } from './routes/_public/route'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedModerationRouteImport } from './routes/_authenticated/moderation'
-import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as PublicHealthRouteImport } from './routes/_public/health'
+import { Route as AuthenticatedNotificationsIndexRouteImport } from './routes/_authenticated/notifications/index'
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedRoomsIndexRouteImport } from './routes/_authenticated/rooms/index'
 import { Route as AuthenticatedRoomsNewRouteImport } from './routes/_authenticated/rooms/new'
@@ -45,12 +45,6 @@ const AuthenticatedModerationRoute = AuthenticatedModerationRouteImport.update({
   path: '/moderation',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedNotificationsRoute =
-  AuthenticatedNotificationsRouteImport.update({
-    id: '/notifications',
-    path: '/notifications',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const PublicIndexRoute = PublicIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -61,6 +55,12 @@ const PublicHealthRoute = PublicHealthRouteImport.update({
   path: '/health',
   getParentRoute: () => PublicRouteRoute,
 } as any)
+const AuthenticatedNotificationsIndexRoute =
+  AuthenticatedNotificationsIndexRouteImport.update({
+    id: '/notifications/',
+    path: '/notifications/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedProfileIndexRoute =
   AuthenticatedProfileIndexRouteImport.update({
     id: '/profile/',
@@ -120,11 +120,11 @@ export interface FileRoutesByFullPath {
   '/': typeof PublicIndexRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/moderation': typeof AuthenticatedModerationRoute
-  '/notifications': typeof AuthenticatedNotificationsRoute
   '/health': typeof PublicHealthRoute
   '/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/rooms/$roomId': typeof PublicRoomsRoomIdRoute
   '/users/$username': typeof PublicUsersUsernameRoute
+  '/notifications/': typeof AuthenticatedNotificationsIndexRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
   '/rooms/': typeof AuthenticatedRoomsIndexRoute
   '/forgot-password/': typeof PublicForgotPasswordIndexRoute
@@ -137,11 +137,11 @@ export interface FileRoutesByTo {
   '/': typeof PublicIndexRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/moderation': typeof AuthenticatedModerationRoute
-  '/notifications': typeof AuthenticatedNotificationsRoute
   '/health': typeof PublicHealthRoute
   '/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/rooms/$roomId': typeof PublicRoomsRoomIdRoute
   '/users/$username': typeof PublicUsersUsernameRoute
+  '/notifications': typeof AuthenticatedNotificationsIndexRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
   '/rooms': typeof AuthenticatedRoomsIndexRoute
   '/forgot-password': typeof PublicForgotPasswordIndexRoute
@@ -156,12 +156,12 @@ export interface FileRoutesById {
   '/_public': typeof PublicRouteRouteWithChildren
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/moderation': typeof AuthenticatedModerationRoute
-  '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_public/health': typeof PublicHealthRoute
   '/_public/': typeof PublicIndexRoute
   '/_authenticated/rooms/new': typeof AuthenticatedRoomsNewRoute
   '/_public/rooms/$roomId': typeof PublicRoomsRoomIdRoute
   '/_public/users/$username': typeof PublicUsersUsernameRoute
+  '/_authenticated/notifications/': typeof AuthenticatedNotificationsIndexRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
   '/_authenticated/rooms/': typeof AuthenticatedRoomsIndexRoute
   '/_public/forgot-password/': typeof PublicForgotPasswordIndexRoute
@@ -176,11 +176,11 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/moderation'
-    | '/notifications'
     | '/health'
     | '/rooms/new'
     | '/rooms/$roomId'
     | '/users/$username'
+    | '/notifications/'
     | '/profile/'
     | '/rooms/'
     | '/forgot-password/'
@@ -193,11 +193,11 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/moderation'
-    | '/notifications'
     | '/health'
     | '/rooms/new'
     | '/rooms/$roomId'
     | '/users/$username'
+    | '/notifications'
     | '/profile'
     | '/rooms'
     | '/forgot-password'
@@ -211,12 +211,12 @@ export interface FileRouteTypes {
     | '/_public'
     | '/_authenticated/audit'
     | '/_authenticated/moderation'
-    | '/_authenticated/notifications'
     | '/_public/health'
     | '/_public/'
     | '/_authenticated/rooms/new'
     | '/_public/rooms/$roomId'
     | '/_public/users/$username'
+    | '/_authenticated/notifications/'
     | '/_authenticated/profile/'
     | '/_authenticated/rooms/'
     | '/_public/forgot-password/'
@@ -261,13 +261,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedModerationRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/notifications': {
-      id: '/_authenticated/notifications'
-      path: '/notifications'
-      fullPath: '/notifications'
-      preLoaderRoute: typeof AuthenticatedNotificationsRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_public/': {
       id: '/_public/'
       path: '/'
@@ -281,6 +274,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/health'
       preLoaderRoute: typeof PublicHealthRouteImport
       parentRoute: typeof PublicRouteRoute
+    }
+    '/_authenticated/notifications/': {
+      id: '/_authenticated/notifications/'
+      path: '/notifications'
+      fullPath: '/notifications/'
+      preLoaderRoute: typeof AuthenticatedNotificationsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/profile/': {
       id: '/_authenticated/profile/'
@@ -358,8 +358,8 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedModerationRoute: typeof AuthenticatedModerationRoute
-  AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedRoomsNewRoute: typeof AuthenticatedRoomsNewRoute
+  AuthenticatedNotificationsIndexRoute: typeof AuthenticatedNotificationsIndexRoute
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
   AuthenticatedRoomsIndexRoute: typeof AuthenticatedRoomsIndexRoute
   AuthenticatedRoomsRoomIdEditRoute: typeof AuthenticatedRoomsRoomIdEditRoute
@@ -368,8 +368,8 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedModerationRoute: AuthenticatedModerationRoute,
-  AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedRoomsNewRoute: AuthenticatedRoomsNewRoute,
+  AuthenticatedNotificationsIndexRoute: AuthenticatedNotificationsIndexRoute,
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,
   AuthenticatedRoomsIndexRoute: AuthenticatedRoomsIndexRoute,
   AuthenticatedRoomsRoomIdEditRoute: AuthenticatedRoomsRoomIdEditRoute,

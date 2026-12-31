@@ -398,6 +398,23 @@ export const useMarkAllNotificationsRead = () => {
 	});
 };
 
+export const useNotificationPreferences = (enabled = true) =>
+	useQuery({
+		...orpc.notifications.getPreferences.queryOptions(),
+		enabled,
+	});
+
+export const useUpdateNotificationPreferences = () => {
+	const invalidateNotifications = useInvalidateNotifications();
+
+	return useMutation({
+		...orpc.notifications.updatePreferences.mutationOptions(),
+		onSuccess: async () => {
+			await invalidateNotifications();
+		},
+	});
+};
+
 export const useInvalidateAccount = () => {
 	const queryClient = useQueryClient();
 

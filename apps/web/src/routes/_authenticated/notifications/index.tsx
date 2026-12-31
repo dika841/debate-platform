@@ -9,8 +9,9 @@ import {
 	useMarkNotificationRead,
 } from "@/libs/api/queries.ts";
 import { formatDateTime } from "@/libs/format.ts";
+import { NotificationPreferencesCard } from "./_components/notification-preferences-card.tsx";
 
-export const Route = createFileRoute("/_authenticated/notifications")({
+export const Route = createFileRoute("/_authenticated/notifications/")({
 	component: NotificationsPage,
 });
 
@@ -39,6 +40,8 @@ function NotificationsPage() {
 					</Button>
 				) : null}
 			</div>
+
+			<NotificationPreferencesCard />
 
 			{notifications.isPending ? (
 				<p className="text-sm text-muted-foreground">Loading notifications…</p>

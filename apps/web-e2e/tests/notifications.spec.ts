@@ -1,0 +1,52 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const register = async (page: Page, displayName: string): Promise<string> => {
+	const email = `notifications-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`;
+
+	await page.goto("/register");
+	await page.getByLabel("Display name").fill(displayName);
+	await page.getByLabel("Email").fill(email);
+	await page.getByLabel("Password", { exact: true }).fill("Password123!");
+	await page.getByLabel("Confirm password").fill("Password123!");
+	await page.getByRole("button", { name: "Create account" }).click();
+	await expect(page).toHaveURL(/\/profile$/);
+
+	return email;
+};
+
+test("saves notification email digest preferences", async ({ page }) => {
+	await register(page, "Notification Tester");
+	await page.goto("/notifications");
+
+	await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
+	const digestSwitch = page.getByRole("switch", { name: "Email digest" });
+	const debateStarted = page.getByRole("checkbox", { name: "Debate started", exact: true });
+	await expect(digestSwitch).toBeChecked();
+	await expect(debateStarted).toBeChecked();
+
+	await debateStarted.click();
+	await expect(debateStarted).not.toBeChecked();
+	await digestSwitch.click();
+	await expect(digestSwitch).not.toBeChecked();
+	await expect(debateStarted).toBeDisabled();
+
+	await page.getByRole("button", { name: "Save preferences" }).click();
+	await expect(page.getByText("Email preferences updated.")).toBeVisible();
+
+	await page.reload();
+	await expect(page.getByRole("switch", { name: "Email digest" })).not.toBeChecked();
+	await expect(
+		page.getByRole("checkbox", { name: "Debate started", exact: true }),
+	).not.toBeChecked();
+	await expect(page.getByRole("checkbox", { name: "Debate started", exact: true })).toBeDisabled();
+
+	await page.getByRole("switch", { name: "Email digest" }).click();
+	await page.getByRole("checkbox", { name: "Debate started", exact: true }).click();
+	await page.getByRole("button", { name: "Save preferences" }).click();
+	await expect(page.getByText("Email preferences updated.")).toBeVisible();
+
+	await page.reload();
+	await expect(page.getByRole("switch", { name: "Email digest" })).toBeChecked();
+	await expect(page.getByRole("checkbox", { name: "Debate started", exact: true })).toBeChecked();
+	await expect(page.getByRole("checkbox", { name: "Debate started", exact: true })).toBeEnabled();
+});

@@ -1,7 +1,7 @@
 import { databaseCreate } from "@app/database";
-import { notifications, users } from "@app/database/schema";
+import { notificationPreferences, notifications, users } from "@app/database/schema";
 import { type Logger, redactError } from "@app/logger";
-import { and, asc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 
 export const NOTIFICATION_EMAIL_GRACE_MS = 60_000;
 export const NOTIFICATION_EMAIL_BATCH_PER_USER = 20;
@@ -255,11 +255,14 @@ export const dispatchPendingNotifications = async (options: {
 			})
 			.from(notifications)
 			.innerJoin(users, eq(users.id, notifications.userId))
+			.leftJoin(notificationPreferences, eq(notificationPreferences.userId, notifications.userId))
 			.where(
 				and(
 					isNull(notifications.emailedAt),
 					isNull(notifications.readAt),
 					lte(notifications.createdAt, cutoff),
+					sql`coalesce(${notificationPreferences.emailDigestEnabled}, true) = true`,
+					sql`not (coalesce(${notificationPreferences.mutedTypes}, '[]'::jsonb) @> jsonb_build_array(${notifications.type}))`,
 				),
 			)
 			.orderBy(asc(notifications.createdAt), asc(notifications.id))
