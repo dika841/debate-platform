@@ -83,10 +83,12 @@ describe("room contract", () => {
 		expect(() => listRoomsInputSchema.parse({ sort: "popular" })).toThrow();
 
 		const list = listRoomsOutputSchema.parse({
-			items: [{ ...room, participantCount: 2, spectatorCount: 3 }],
+			items: [{ ...room, participantCount: 2, spectatorCount: 3, isSaved: true }],
 			nextCursor: null,
 		});
 		expect(list.items[0]?.participantCount).toBe(2);
+		expect(list.items[0]?.isSaved).toBe(true);
 		expect(() => listRoomsOutputSchema.parse({ items: [room], nextCursor: null })).toThrow();
+		expect(listRoomsInputSchema.parse({ scope: "saved" }).scope).toBe("saved");
 	});
 });

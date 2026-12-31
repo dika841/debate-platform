@@ -32,6 +32,8 @@ import {
 	roomDetailSchema,
 	roomIdInputSchema,
 	roomSchema,
+	setBookmarkInputSchema,
+	setBookmarkOutputSchema,
 	updateRoomInputSchema,
 } from "./rooms.ts";
 import { getSessionOutputSchema } from "./session.ts";
@@ -100,6 +102,7 @@ export const contract = {
 		update: oc.input(updateRoomInputSchema).output(roomSchema),
 		publish: oc.input(roomIdInputSchema).output(roomSchema),
 		cancel: oc.input(roomIdInputSchema).output(roomSchema),
+		setBookmark: oc.input(setBookmarkInputSchema).output(setBookmarkOutputSchema),
 	},
 	memberships: {
 		join: oc.input(joinMembershipInputSchema).output(membershipSchema),

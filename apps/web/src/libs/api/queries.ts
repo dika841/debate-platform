@@ -124,6 +124,9 @@ export const useInfiniteMyRooms = (search?: string) =>
 export const useInfiniteJoinedRooms = (search?: string) =>
 	useInfiniteRooms({ scope: "joined", search: search?.trim() ? search.trim() : undefined });
 
+export const useInfiniteSavedRooms = (search?: string) =>
+	useInfiniteRooms({ scope: "saved", search: search?.trim() ? search.trim() : undefined });
+
 export const useMembers = (roomId: string, options?: LiveQueryOptions) =>
 	useQuery({
 		...orpc.memberships.list.queryOptions({ input: { roomId } }),
@@ -260,6 +263,17 @@ export const useCancelRoom = () => {
 
 	return useMutation({
 		...orpc.rooms.cancel.mutationOptions(),
+		onSuccess: async () => {
+			await invalidateRooms();
+		},
+	});
+};
+
+export const useSetBookmark = () => {
+	const invalidateRooms = useInvalidateRooms();
+
+	return useMutation({
+		...orpc.rooms.setBookmark.mutationOptions(),
 		onSuccess: async () => {
 			await invalidateRooms();
 		},

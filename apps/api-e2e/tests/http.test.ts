@@ -230,6 +230,79 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		expect(afterCancel.items).toHaveLength(0);
 	});
 
+	it("bookmarks public rooms, exposes saved state and lists saved debates", async () => {
+		const host = agent();
+		const reader = agent();
+		await host.signUp("Bookmark Host", emailFor(runId, "bookmark-host"));
+		await reader.signUp("Bookmark Reader", emailFor(runId, "bookmark-reader"));
+
+		const draft = await host.rpcData<Room>("rooms/create", roomInput("Bookmark draft"));
+		const anonymousBookmark = await agent().rpc("rooms/setBookmark", {
+			roomId: draft.id,
+			bookmarked: true,
+		});
+		expect(anonymousBookmark.status).toBe(401);
+		const draftBookmark = await reader.rpc("rooms/setBookmark", {
+			roomId: draft.id,
+			bookmarked: true,
+		});
+		expect(draftBookmark.status).toBe(404);
+
+		const room = await host.rpcData<Room>("rooms/create", roomInput("Bookmark public"));
+		await host.rpcData("rooms/publish", { id: room.id });
+
+		const saved = await reader.rpcData<{ readonly bookmarked: boolean }>("rooms/setBookmark", {
+			roomId: room.id,
+			bookmarked: true,
+		});
+		expect(saved).toEqual({ bookmarked: true });
+		const repeated = await reader.rpcData<{ readonly bookmarked: boolean }>("rooms/setBookmark", {
+			roomId: room.id,
+			bookmarked: true,
+		});
+		expect(repeated).toEqual({ bookmarked: true });
+
+		const readerDetail = await reader.rpcData<RoomDetail>("rooms/get", { id: room.id });
+		expect(readerDetail.isSaved).toBe(true);
+		const anonymousDetail = await agent().rpcData<RoomDetail>("rooms/get", { id: room.id });
+		expect(anonymousDetail.isSaved).toBe(false);
+
+		const savedList = await reader.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "saved",
+			search: room.title,
+		});
+		expect(savedList.items.map((item) => item.id)).toEqual([room.id]);
+		expect(savedList.items[0]?.isSaved).toBe(true);
+
+		const publicList = await reader.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			search: room.title,
+		});
+		expect(publicList.items[0]?.isSaved).toBe(true);
+		const hostPublicList = await host.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			search: room.title,
+		});
+		expect(hostPublicList.items[0]?.isSaved).toBe(false);
+
+		const removed = await reader.rpcData<{ readonly bookmarked: boolean }>("rooms/setBookmark", {
+			roomId: room.id,
+			bookmarked: false,
+		});
+		expect(removed).toEqual({ bookmarked: false });
+		const afterRemove = await reader.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "saved",
+			search: room.title,
+		});
+		expect(afterRemove.items).toHaveLength(0);
+
+		const unsavedList = await reader.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			search: room.title,
+		});
+		expect(unsavedList.items[0]?.isSaved).toBe(false);
+	});
+
 	it("runs the full membership, assignment, execution, voting and results flow", async () => {
 		const host = agent();
 		const pro = agent();
@@ -1060,6 +1133,7 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			readonly votes: readonly unknown[];
 			readonly reports: readonly unknown[];
 			readonly notifications: readonly unknown[];
+			readonly bookmarkedRooms: readonly unknown[];
 			readonly notificationPreferences: {
 				readonly emailDigestEnabled: boolean;
 				readonly mutedTypes: readonly string[];
@@ -1075,6 +1149,7 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		expect(exported.body.votes).toEqual([]);
 		expect(exported.body.reports).toEqual([]);
 		expect(exported.body.notifications).toEqual([]);
+		expect(exported.body.bookmarkedRooms).toEqual([]);
 		expect(exported.body.notificationPreferences).toEqual({
 			emailDigestEnabled: false,
 			mutedTypes: ["REPORT_CREATED"],

@@ -430,6 +430,28 @@ All planned domain slices (M2–M7) are now implemented.
 - Unit, contract, HTTP integration (preview cursor continuity and page cursor)
   and Playwright (loading the seventh hosted room) coverage
 
+## M20 scope (argument composer drafts)
+
+- Argument drafts are persisted per room, round and user in browser storage and
+  restored when the composer reopens; submitting clears the draft
+- Composer shows a "Draft restored from this browser." notice with a
+  "Discard draft" action, and the character counter switches from minimum
+  guidance to current/max once the minimum is met
+- Draft storage utility is defensive around unavailable/corrupt storage and
+  covered by unit tests plus Playwright reload/restore/discard/submit coverage
+
+## M21 scope (saved debates / bookmarks)
+
+- New `room_bookmarks` table and migration; authenticated `rooms.setBookmark`
+  idempotently saves or removes a bookmark for public rooms only
+- `rooms.list` adds the `saved` scope (auth required, public statuses only,
+  search/status/sort/availability supported) and derived bookmarks are exposed
+  through `isSaved` on room list items and room detail
+- Hosts and readers see a Save/Remove bookmark action on cards and room pages;
+  `/rooms` gains a paginated "Saved debates" section with search support
+- Migration, contract/unit tests, HTTP integration and Playwright coverage for
+  bookmark toggling, saved visibility, idempotency and non-public rejection
+
 ## Hardening
 
 ### Rate limits
@@ -500,8 +522,8 @@ All planned domain slices (M2–M7) are now implemented.
 ### Privacy and retention
 
 - `/api/me/export` returns the authenticated user's profile, hosted rooms,
-  memberships, submissions, votes, reports, notifications and notification
-  preferences as JSON.
+  memberships, submissions, votes, reports, notifications, notification
+  preferences and bookmarked rooms as JSON.
 - Public profiles (`users.getPublicProfile`) require no session and expose only
   public rooms (`PUBLISHED`, `IN_PROGRESS`, `COMPLETED`) plus non-hidden
   arguments from closed rounds; no email or account identifiers beyond the

@@ -259,7 +259,9 @@ export const DebateRounds = ({ room, viewerTeam }: DebateRoundsProps) => {
 							</div>
 						) : null}
 
-						{canSubmit && currentRound ? <SubmissionForm roundId={currentRound.id} /> : null}
+						{canSubmit && currentRound ? (
+							<SubmissionForm roomId={room.id} roundId={currentRound.id} />
+						) : null}
 
 						{submissionsQuery.data && submissionsQuery.data.items.length > 0 ? (
 							<ul className="space-y-3">

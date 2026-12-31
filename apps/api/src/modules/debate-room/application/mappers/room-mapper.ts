@@ -25,20 +25,27 @@ export const toRoomDto = ({ room, host }: RoomWithHost, actorId: string | null):
 	isHost: actorId !== null && room.hostId === actorId,
 });
 
-export const toRoomListItemDto = (item: RoomListRecord, actorId: string | null): RoomListItem => ({
+export const toRoomListItemDto = (
+	item: RoomListRecord,
+	actorId: string | null,
+	isSaved = false,
+): RoomListItem => ({
 	...toRoomDto(item, actorId),
 	participantCount: item.participantCount,
 	spectatorCount: item.spectatorCount,
+	isSaved,
 });
 
 export const toRoomDetailDto = (
 	found: RoomWithHost,
 	actorId: string | null,
 	participation: RoomParticipationSnapshot,
+	isSaved = false,
 ): RoomDetail => ({
 	...toRoomDto(found, actorId),
 	participantCount: participation.participantCount,
 	spectatorCount: participation.spectatorCount,
+	isSaved,
 	viewerRole: actorId !== null && found.room.hostId === actorId ? "HOST" : participation.viewerRole,
 	assignmentFinalizedAt: found.room.assignmentFinalizedAt?.toISOString() ?? null,
 	teamCounts: {

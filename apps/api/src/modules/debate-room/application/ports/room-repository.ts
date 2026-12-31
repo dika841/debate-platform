@@ -49,6 +49,7 @@ export type RoomListSort = "newest" | "oldest";
 export type RoomListFilter = {
 	readonly hostId?: string;
 	readonly memberId?: string;
+	readonly savedByUserId?: string;
 	readonly statuses?: readonly RoomStatus[];
 	readonly status?: RoomStatus;
 	readonly openOnly?: boolean;

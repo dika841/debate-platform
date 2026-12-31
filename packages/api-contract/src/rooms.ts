@@ -48,6 +48,7 @@ export const roomSchema = z.object({
 export const roomListItemSchema = roomSchema.extend({
 	participantCount: z.number().int().nonnegative(),
 	spectatorCount: z.number().int().nonnegative(),
+	isSaved: z.boolean(),
 });
 
 export const roomListSortSchema = z.enum(["newest", "oldest"]);
@@ -55,6 +56,7 @@ export const roomListSortSchema = z.enum(["newest", "oldest"]);
 export const roomDetailSchema = roomSchema.extend({
 	participantCount: z.number().int().nonnegative(),
 	spectatorCount: z.number().int().nonnegative(),
+	isSaved: z.boolean(),
 	viewerRole: viewerRoleSchema.nullable(),
 	assignmentFinalizedAt: z.string().nullable(),
 	teamCounts: z.object({
@@ -68,7 +70,7 @@ export const roomIdInputSchema = z.object({
 });
 
 export const listRoomsInputSchema = z.object({
-	scope: z.enum(["public", "mine", "joined"]).default("public"),
+	scope: z.enum(["public", "saved", "mine", "joined"]).default("public"),
 	status: roomStatusSchema.optional(),
 	availability: z.enum(["all", "open"]).optional(),
 	sort: roomListSortSchema.optional(),
@@ -80,6 +82,15 @@ export const listRoomsInputSchema = z.object({
 export const listRoomsOutputSchema = z.object({
 	items: z.array(roomListItemSchema),
 	nextCursor: z.string().nullable(),
+});
+
+export const setBookmarkInputSchema = z.object({
+	roomId: z.string().min(1),
+	bookmarked: z.boolean(),
+});
+
+export const setBookmarkOutputSchema = z.object({
+	bookmarked: z.boolean(),
 });
 
 const roomConfigurationSchema = z.object({
@@ -117,3 +128,5 @@ export type CreateRoomPayload = z.infer<typeof createRoomInputSchema>;
 export type UpdateRoomInput = z.input<typeof updateRoomInputSchema>;
 export type UpdateRoomPayload = z.infer<typeof updateRoomInputSchema>;
 export type RoomIdInput = z.infer<typeof roomIdInputSchema>;
+export type SetBookmarkInput = z.infer<typeof setBookmarkInputSchema>;
+export type SetBookmarkResult = z.infer<typeof setBookmarkOutputSchema>;

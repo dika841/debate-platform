@@ -55,6 +55,60 @@ const submitArgument = async (page: Page, roomUrl: string, content: string): Pro
 	await expect(page.getByText("Your argument", { exact: true }).first()).toBeVisible();
 };
 
+test("persists and restores argument drafts across reloads", async ({ browser }) => {
+	const hostContext = await browser.newContext();
+	const hostPage = await hostContext.newPage();
+	await register(hostPage, "Draft Host");
+	const roomUrl = await publishRoom(hostPage, `E2E Drafts ${Date.now()}`);
+
+	const memberOneContext = await browser.newContext();
+	const memberOnePage = await memberOneContext.newPage();
+	await joinAsParticipant(memberOnePage, roomUrl, "Draft Member One");
+
+	const memberTwoContext = await browser.newContext();
+	const memberTwoPage = await memberTwoContext.newPage();
+	await joinAsParticipant(memberTwoPage, roomUrl, "Draft Member Two");
+
+	await hostPage.reload();
+	await hostPage.getByRole("button", { name: "Auto-assign teams" }).click();
+	await hostPage.getByRole("button", { name: "Finalize teams" }).click();
+	await hostPage.getByRole("button", { name: "Start debate" }).click();
+	await expect(hostPage.getByText("Submissions open", { exact: true })).toBeVisible();
+
+	await memberOnePage.goto(roomUrl);
+	const textarea = memberOnePage.getByLabel("Your argument");
+	await textarea.fill("A partially written argument that should survive a refresh.");
+	await memberOnePage.reload();
+	await expect(memberOnePage.getByLabel("Your argument")).toHaveValue(
+		"A partially written argument that should survive a refresh.",
+	);
+	await expect(memberOnePage.getByText("Draft restored from this browser.")).toBeVisible();
+
+	await memberOnePage.getByRole("button", { name: "Discard draft" }).click();
+	await expect(memberOnePage.getByLabel("Your argument")).toHaveValue("");
+	await expect(memberOnePage.getByText("Draft restored from this browser.")).toHaveCount(0);
+
+	await memberOnePage.getByLabel("Your argument").fill(ARGUMENT);
+	await memberOnePage.reload();
+	await expect(memberOnePage.getByLabel("Your argument")).toHaveValue(ARGUMENT);
+	await memberOnePage.getByRole("button", { name: "Submit argument" }).click();
+	await expect(memberOnePage.getByText("Your argument", { exact: true }).first()).toBeVisible();
+	await expect
+		.poll(() =>
+			memberOnePage.evaluate(
+				() =>
+					Object.keys(window.localStorage).filter((key) =>
+						key.startsWith("debate-platform:argument-draft:"),
+					).length,
+			),
+		)
+		.toBe(0);
+
+	await hostContext.close();
+	await memberOneContext.close();
+	await memberTwoContext.close();
+});
+
 test("runs submissions, spectator voting and round advancement", async ({ browser }) => {
 	const hostContext = await browser.newContext();
 	const hostPage = await hostContext.newPage();

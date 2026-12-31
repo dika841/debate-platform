@@ -19,7 +19,10 @@ export const EXECUTION = {
 	allRoundsClosed: "All rounds are closed.",
 	yourArgument: "Your argument",
 	argumentPlaceholder: "Write your argument for this round…",
-	argumentHint: (current: number, min: number) => `${current}/${min} characters minimum`,
+	argumentHint: (current: number, min: number, max: number) =>
+		current < min ? `${current}/${min} characters minimum` : `${current}/${max} characters`,
+	draftRestored: "Draft restored from this browser.",
+	discardDraft: "Discard draft",
 	submit: "Submit argument",
 	submitting: "Submitting…",
 	submitted: "Your argument",

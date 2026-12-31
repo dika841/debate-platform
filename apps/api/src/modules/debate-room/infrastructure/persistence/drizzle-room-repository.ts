@@ -1,5 +1,11 @@
 import type { Database } from "@app/database";
-import { debateRooms, roomMemberships, userProfiles, users } from "@app/database/schema";
+import {
+	debateRooms,
+	roomBookmarks,
+	roomMemberships,
+	userProfiles,
+	users,
+} from "@app/database/schema";
 import { ROOM_STATUS, type RoomStatus } from "@app/shared";
 import { and, asc, desc, eq, gt, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { decodeCursor, encodeCursor } from "#/platform/persistence/cursor.ts";
@@ -142,6 +148,15 @@ export const createDrizzleRoomRepository = (db: Database): RoomRepository => {
 					.where(eq(roomMemberships.userId, filter.memberId));
 
 				conditions.push(inArray(debateRooms.id, memberRooms));
+			}
+
+			if (filter.savedByUserId) {
+				const savedRooms = db
+					.select({ roomId: roomBookmarks.roomId })
+					.from(roomBookmarks)
+					.where(eq(roomBookmarks.userId, filter.savedByUserId));
+
+				conditions.push(inArray(debateRooms.id, savedRooms));
 			}
 
 			if (filter.status) {

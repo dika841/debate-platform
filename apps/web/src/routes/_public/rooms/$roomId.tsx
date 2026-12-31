@@ -13,6 +13,7 @@ import {
 	usePublishRoom,
 	useRemoveMember,
 	useRoom,
+	useSetBookmark,
 	useSetTeam,
 } from "@/libs/api/queries.ts";
 import { useSession } from "@/libs/auth/use-session.ts";
@@ -44,6 +45,7 @@ function RoomDetailPage() {
 	const join = useJoinRoom();
 	const leave = useLeaveRoom();
 	const removeMember = useRemoveMember();
+	const setBookmark = useSetBookmark();
 	const autoAssign = useAutoAssignTeams();
 	const setTeam = useSetTeam();
 	const finalize = useFinalizeAssignments();
@@ -89,6 +91,7 @@ function RoomDetailPage() {
 		join.isPending ||
 		leave.isPending ||
 		removeMember.isPending ||
+		setBookmark.isPending ||
 		autoAssign.isPending ||
 		setTeam.isPending ||
 		finalize.isPending;
@@ -98,6 +101,7 @@ function RoomDetailPage() {
 		join.error?.message ??
 		leave.error?.message ??
 		removeMember.error?.message ??
+		setBookmark.error?.message ??
 		autoAssign.error?.message ??
 		setTeam.error?.message ??
 		finalize.error?.message ??
@@ -127,6 +131,25 @@ function RoomDetailPage() {
 					<Button variant="outline" asChild>
 						<Link to="/">{ROOM.backToExplore}</Link>
 					</Button>
+
+					{authenticated && current.status !== "DRAFT" && current.status !== "CANCELLED" ? (
+						<Button
+							variant="outline"
+							disabled={actionPending}
+							onClick={() =>
+								void setBookmark.mutate({
+									roomId: current.id,
+									bookmarked: !current.isSaved,
+								})
+							}
+						>
+							{setBookmark.isPending
+								? ROOM.bookmarkPending
+								: current.isSaved
+									? ROOM.bookmarkRemove
+									: ROOM.bookmarkAdd}
+						</Button>
+					) : null}
 
 					{isHost && current.status === "DRAFT" ? (
 						<Button variant="outline" asChild>

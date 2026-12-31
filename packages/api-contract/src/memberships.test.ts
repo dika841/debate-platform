@@ -69,6 +69,7 @@ describe("membership contract", () => {
 			...room,
 			participantCount: 2,
 			spectatorCount: 4,
+			isSaved: false,
 			viewerRole: "SPECTATOR",
 			assignmentFinalizedAt: null,
 			teamCounts: { pro: 1, contra: 1 },

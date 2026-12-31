@@ -10,11 +10,14 @@ import { listRooms } from "../application/use-cases/list-rooms.ts";
 import { publishRoom } from "../application/use-cases/publish-room.ts";
 import { updateRoom } from "../application/use-cases/update-room.ts";
 import { createDrizzleRoomRepository } from "../infrastructure/persistence/drizzle-room-repository.ts";
+import { createDrizzleBookmarkRepository } from "../infrastructure/persistence/drizzle-bookmark-repository.ts";
+import { setRoomBookmark } from "../application/use-cases/set-bookmark.ts";
 import { createDrizzleRoomParticipationReader } from "#/modules/membership/infrastructure/persistence/drizzle-membership-repository.ts";
 
 const os = implement(contract).$context<OrpcContext>();
 
 const repositoryFrom = (context: OrpcContext) => createDrizzleRoomRepository(context.db);
+const bookmarksFrom = (context: OrpcContext) => createDrizzleBookmarkRepository(context.db);
 
 export const roomsRouter = {
 	create: os.rooms.create.handler(async ({ context, input }) => {
@@ -33,6 +36,7 @@ export const roomsRouter = {
 				{
 					repository: repositoryFrom(context),
 					participation: createDrizzleRoomParticipationReader(context.db),
+					bookmarks: bookmarksFrom(context),
 				},
 				input.id,
 				context.session?.userId ?? null,
@@ -45,7 +49,7 @@ export const roomsRouter = {
 	list: os.rooms.list.handler(async ({ context, input }) => {
 		try {
 			return await listRooms(
-				{ repository: repositoryFrom(context) },
+				{ repository: repositoryFrom(context), bookmarks: bookmarksFrom(context) },
 				context.session?.userId ?? null,
 				input,
 			);
@@ -105,6 +109,20 @@ export const roomsRouter = {
 			);
 
 			return room;
+		} catch (error) {
+			return toOrpcError(error);
+		}
+	}),
+
+	setBookmark: os.rooms.setBookmark.handler(async ({ context, input }) => {
+		const userId = requireUserId(context);
+
+		try {
+			return await setRoomBookmark(
+				{ rooms: repositoryFrom(context), bookmarks: bookmarksFrom(context) },
+				userId,
+				input,
+			);
 		} catch (error) {
 			return toOrpcError(error);
 		}

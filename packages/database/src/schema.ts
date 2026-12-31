@@ -144,6 +144,24 @@ export const roomMemberships = pgTable(
 	],
 );
 
+export const roomBookmarks = pgTable(
+	"room_bookmarks",
+	{
+		id: text("id").primaryKey(),
+		roomId: text("room_id")
+			.notNull()
+			.references(() => debateRooms.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("uq_room_bookmarks_room_user").on(table.roomId, table.userId),
+		index("idx_room_bookmarks_user").on(table.userId),
+	],
+);
+
 export const usersRelations = relations(users, ({ one, many }) => ({
 	profile: one(userProfiles, {
 		fields: [users.id],

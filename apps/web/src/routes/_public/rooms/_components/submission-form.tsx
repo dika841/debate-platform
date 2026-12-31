@@ -7,21 +7,38 @@ import { useForm } from "@tanstack/react-form";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useCreateSubmission } from "@/libs/api/queries.ts";
+import { useSession } from "@/libs/auth/use-session.ts";
 import {
 	SUBMISSION_MAX,
 	SUBMISSION_MIN,
 	submissionSchema,
 	type SubmissionInput,
 } from "@/libs/execution/schema.ts";
+import {
+	argumentDraftKey,
+	clearArgumentDraft,
+	readArgumentDraft,
+	writeArgumentDraft,
+} from "@/libs/forms/argument-draft.ts";
 
 const DEFAULT_VALUES: SubmissionInput = { content: "" };
 
-export const SubmissionForm = ({ roundId }: { roundId: string }) => {
+export const SubmissionForm = ({
+	roomId,
+	roundId,
+}: {
+	readonly roomId: string;
+	readonly roundId: string;
+}) => {
 	const submit = useCreateSubmission();
+	const session = useSession();
+	const draftKey = argumentDraftKey(roomId, roundId, session?.userId ?? "anonymous");
+	const [initialDraft] = useState(() => readArgumentDraft(draftKey));
+	const [restored, setRestored] = useState(initialDraft.length > 0);
 	const [serverError, setServerError] = useState<string | null>(null);
 
 	const form = useForm({
-		defaultValues: DEFAULT_VALUES,
+		defaultValues: initialDraft ? { content: initialDraft } : DEFAULT_VALUES,
 		validators: {
 			onChange: submissionSchema,
 			onSubmit: submissionSchema,
@@ -32,6 +49,8 @@ export const SubmissionForm = ({ roundId }: { roundId: string }) => {
 			try {
 				await submit.mutateAsync({ roundId, content: value.content });
 				form.reset();
+				clearArgumentDraft(draftKey);
+				setRestored(false);
 			} catch (error) {
 				setServerError(error instanceof Error ? error.message : "Unable to submit argument");
 			}
@@ -59,13 +78,41 @@ export const SubmissionForm = ({ roundId }: { roundId: string }) => {
 							aria-invalid={hasFieldError(field.state.meta.errorMap)}
 							value={field.state.value}
 							onBlur={field.handleBlur}
-							onChange={(event) => field.handleChange(event.target.value)}
+							onChange={(event) => {
+								const next = event.target.value;
+								field.handleChange(next);
+								writeArgumentDraft(draftKey, next);
+								if (next.length === 0) {
+									setRestored(false);
+								}
+							}}
 						/>
+						{restored && field.state.value.length > 0 ? (
+							<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+								<span>{EXECUTION.draftRestored}</span>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									onClick={() => {
+										field.handleChange("");
+										clearArgumentDraft(draftKey);
+										setRestored(false);
+									}}
+								>
+									{EXECUTION.discardDraft}
+								</Button>
+							</div>
+						) : null}
 						<FieldError errorMap={field.state.meta.errorMap} />
 
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<p className="text-xs text-muted-foreground">
-								{EXECUTION.argumentHint(field.state.value.trim().length, SUBMISSION_MIN)}
+								{EXECUTION.argumentHint(
+									field.state.value.trim().length,
+									SUBMISSION_MIN,
+									SUBMISSION_MAX,
+								)}
 							</p>
 							<form.Subscribe selector={(state) => state.isSubmitting}>
 								{(isSubmitting) => (

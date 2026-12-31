@@ -2,7 +2,11 @@ import { NAV, ROOM } from "@app/messages";
 import { Button } from "@app/components/ui/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useInfiniteJoinedRooms, useInfiniteMyRooms } from "@/libs/api/queries.ts";
+import {
+	useInfiniteJoinedRooms,
+	useInfiniteMyRooms,
+	useInfiniteSavedRooms,
+} from "@/libs/api/queries.ts";
 import { RoomCard } from "@/routes/_components/room-card.tsx";
 import { RoomGridSkeleton } from "@/routes/_components/room-card-skeleton.tsx";
 import { SearchField } from "@/routes/_components/search-field.tsx";
@@ -16,6 +20,7 @@ function MyRoomsPage() {
 	const searchTerm = search.trim();
 	const hosted = useInfiniteMyRooms(searchTerm);
 	const joined = useInfiniteJoinedRooms(searchTerm);
+	const saved = useInfiniteSavedRooms(searchTerm);
 	const hostedRooms = useMemo(
 		() => hosted.data?.pages.flatMap((page) => page.items) ?? [],
 		[hosted.data],
@@ -24,9 +29,16 @@ function MyRoomsPage() {
 		() => joined.data?.pages.flatMap((page) => page.items) ?? [],
 		[joined.data],
 	);
+	const savedRooms = useMemo(
+		() => saved.data?.pages.flatMap((page) => page.items) ?? [],
+		[saved.data],
+	);
 	const suggestions = useMemo(
-		() => Array.from(new Set([...hostedRooms, ...joinedRooms].map((room) => room.title))),
-		[hostedRooms, joinedRooms],
+		() =>
+			Array.from(
+				new Set([...hostedRooms, ...joinedRooms, ...savedRooms].map((room) => room.title)),
+			),
+		[hostedRooms, joinedRooms, savedRooms],
 	);
 
 	return (
@@ -88,6 +100,44 @@ function MyRoomsPage() {
 									onClick={() => void hosted.fetchNextPage()}
 								>
 									{hosted.isFetchingNextPage ? "Loading more…" : "Load more debates"}
+								</Button>
+							</div>
+						) : null}
+					</>
+				) : null}
+			</section>
+
+			<section className="space-y-4">
+				<div className="space-y-1">
+					<h2 className="text-xl font-semibold tracking-tight">{ROOM.savedTitle}</h2>
+					<p className="text-sm text-muted-foreground">{ROOM.savedDescription}</p>
+				</div>
+
+				{saved.isPending ? <RoomGridSkeleton /> : null}
+
+				{saved.isError ? <p className="text-sm text-destructive">{ROOM.loadError}</p> : null}
+
+				{saved.data && savedRooms.length === 0 ? (
+					<p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+						{searchTerm ? ROOM.emptySearch : ROOM.emptySaved}
+					</p>
+				) : null}
+
+				{savedRooms.length > 0 ? (
+					<>
+						<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+							{savedRooms.map((room) => (
+								<RoomCard key={room.id} room={room} />
+							))}
+						</div>
+						{saved.hasNextPage ? (
+							<div className="flex justify-center">
+								<Button
+									variant="outline"
+									disabled={saved.isFetchingNextPage}
+									onClick={() => void saved.fetchNextPage()}
+								>
+									{saved.isFetchingNextPage ? "Loading more…" : "Load more debates"}
 								</Button>
 							</div>
 						) : null}

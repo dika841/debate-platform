@@ -93,6 +93,47 @@ test("filters and sorts rooms on the explore page", async ({ page }) => {
 	await expect(roomLink).toBeVisible();
 });
 
+test("saves and removes a debate from saved debates", async ({ browser }) => {
+	const hostContext = await browser.newContext();
+	const hostPage = await hostContext.newPage();
+	await register(hostPage);
+	const title = `E2E Bookmark ${Date.now()}`;
+	await createDraft(hostPage, title);
+	await hostPage.getByRole("button", { name: "Publish debate" }).click();
+	await expect(hostPage.getByText("Open", { exact: true })).toBeVisible();
+	const roomUrl = hostPage.url();
+
+	const readerContext = await browser.newContext();
+	const readerPage = await readerContext.newPage();
+	await readerPage.goto("/register");
+	await readerPage.getByLabel("Display name").fill("Bookmark Reader");
+	await readerPage.getByLabel("Email").fill(`bookmark-${Date.now()}@example.com`);
+	await readerPage.getByLabel("Password", { exact: true }).fill("Password123!");
+	await readerPage.getByLabel("Confirm password").fill("Password123!");
+	await readerPage.getByRole("button", { name: "Create account" }).click();
+	await expect(readerPage).toHaveURL(/\/profile$/);
+
+	await readerPage.goto(roomUrl);
+	await readerPage.getByRole("button", { name: "Save debate" }).click();
+	await expect(readerPage.getByRole("button", { name: "Remove bookmark" })).toBeVisible();
+
+	await readerPage.goto("/rooms");
+	await expect(readerPage.getByRole("heading", { name: "Saved debates" })).toBeVisible();
+	await expect(readerPage.getByRole("link", { name: title })).toBeVisible();
+
+	await readerPage.getByRole("link", { name: title }).click();
+	await expect(readerPage).toHaveURL(/\/rooms\/[0-9a-f-]+$/);
+	await expect(readerPage.getByRole("button", { name: "Remove bookmark" })).toBeVisible();
+	await readerPage.getByRole("button", { name: "Remove bookmark" }).click();
+	await expect(readerPage.getByRole("button", { name: "Save debate" })).toBeVisible();
+
+	await readerPage.goto("/rooms");
+	await expect(readerPage.getByText("You have not saved any debates yet.")).toBeVisible();
+
+	await hostContext.close();
+	await readerContext.close();
+});
+
 test("filters rooms with debounced search", async ({ page }) => {
 	await register(page);
 	const title = `E2E Search Debate ${Date.now()}`;

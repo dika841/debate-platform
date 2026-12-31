@@ -14,11 +14,13 @@ import type {
 	RoomRepository,
 	RoomWithHost,
 } from "../ports/room-repository.ts";
+import type { BookmarkRepository } from "../ports/bookmark-repository.ts";
 import { cancelRoom } from "./cancel-room.ts";
 import { createRoom } from "./create-room.ts";
 import { getRoom } from "./get-room.ts";
 import { listRooms } from "./list-rooms.ts";
 import { publishRoom } from "./publish-room.ts";
+import { setRoomBookmark } from "./set-bookmark.ts";
 import { updateRoom } from "./update-room.ts";
 
 const CLOCK = fixedClock("2026-01-01T10:00:00.000Z");
@@ -331,6 +333,78 @@ describe("debate room use cases", () => {
 		expect(listSpy).toHaveBeenCalledWith(
 			expect.objectContaining({ openOnly: true, sort: "oldest" }),
 		);
-		expect(result.items[0]).toMatchObject({ participantCount: 0, spectatorCount: 0 });
+		expect(result.items[0]).toMatchObject({
+			participantCount: 0,
+			spectatorCount: 0,
+			isSaved: false,
+		});
+	});
+
+	it("lists saved room flags and filters the saved scope for its owner", async () => {
+		const repository = createRepository([roomWith("room-1", "host-1", ROOM_STATUS.PUBLISHED)]);
+		const listSpy = vi.spyOn(repository, "list");
+		let checkedRoomIds: readonly string[] = [];
+		const bookmarks: BookmarkRepository = {
+			set: async (_input, bookmarked) => bookmarked,
+			isBookmarked: async () => true,
+			listBookmarkedRoomIds: async (_userId, roomIds) => {
+				checkedRoomIds = roomIds;
+				return ["room-1"];
+			},
+		};
+
+		const saved = await listRooms({ repository, bookmarks }, "user-1", { scope: "saved" });
+		expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ savedByUserId: "user-1" }));
+		expect(checkedRoomIds).toEqual(["room-1"]);
+		expect(saved.items[0]?.isSaved).toBe(true);
+
+		const publicList = await listRooms({ repository, bookmarks }, "user-1", {
+			scope: "public",
+		});
+		expect(publicList.items[0]?.isSaved).toBe(true);
+
+		const anonymous = await listRooms({ repository, bookmarks }, null, {
+			scope: "public",
+		});
+		expect(anonymous.items[0]?.isSaved).toBe(false);
+	});
+
+	it("marks saved rooms on detail and rejects bookmarking non-public rooms", async () => {
+		const repository = createRepository([roomWith("room-1", "host-1", ROOM_STATUS.PUBLISHED)]);
+		let bookmarkCalls = 0;
+		const bookmarks: BookmarkRepository = {
+			set: async (_input, bookmarked) => {
+				bookmarkCalls += 1;
+				return bookmarked;
+			},
+			isBookmarked: async () => true,
+			listBookmarkedRoomIds: async () => [],
+		};
+
+		const detail = await getRoom({ repository, participation, bookmarks }, "room-1", "user-1");
+		expect(detail.isSaved).toBe(true);
+
+		const toggled = await setRoomBookmark(
+			{ rooms: repository, bookmarks, now: () => new Date("2026-01-01T10:00:00.000Z") },
+			"user-1",
+			{ roomId: "room-1", bookmarked: true },
+		);
+		expect(toggled).toEqual({ bookmarked: true });
+		expect(bookmarkCalls).toBe(1);
+
+		const draftRepository = createRepository([roomWith("room-2", "host-1")]);
+		await expect(
+			setRoomBookmark({ rooms: draftRepository, bookmarks }, "user-1", {
+				roomId: "room-2",
+				bookmarked: true,
+			}),
+		).rejects.toMatchObject({ code: APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND });
+
+		await expect(
+			setRoomBookmark({ rooms: repository, bookmarks }, "", {
+				roomId: "room-1",
+				bookmarked: true,
+			}),
+		).rejects.toMatchObject({ code: APPLICATION_ERROR_CODE.AUTHENTICATION_REQUIRED });
 	});
 });

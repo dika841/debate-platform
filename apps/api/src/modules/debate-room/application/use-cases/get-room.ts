@@ -3,11 +3,13 @@ import { APPLICATION_ERROR_CODE, ApplicationError, isPublicRoomStatus } from "@a
 import { toRoomDetailDto } from "../mappers/room-mapper.ts";
 import type { RoomParticipationReader } from "../ports/room-participation-reader.ts";
 import type { RoomRepository } from "../ports/room-repository.ts";
+import type { BookmarkRepository } from "../ports/bookmark-repository.ts";
 import { loadRoom } from "../room-access.ts";
 
 export type GetRoomDeps = {
 	readonly repository: RoomRepository;
 	readonly participation: RoomParticipationReader;
+	readonly bookmarks?: BookmarkRepository;
 };
 
 export const getRoom = async (
@@ -23,5 +25,8 @@ export const getRoom = async (
 		throw new ApplicationError(APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND, "Room not found");
 	}
 
-	return toRoomDetailDto(found, actorId, participation);
+	const isSaved =
+		actorId !== null && deps.bookmarks ? await deps.bookmarks.isBookmarked(roomId, actorId) : false;
+
+	return toRoomDetailDto(found, actorId, participation, isSaved);
 };
