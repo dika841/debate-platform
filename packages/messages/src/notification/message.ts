@@ -19,6 +19,7 @@ export const NOTIFICATION = {
 	preferencesLoadError: "Could not load email preferences.",
 	preferencesType: {
 		MEMBER_JOINED: "Members joining my debates",
+		MEMBER_REMOVED: "Removed from a debate",
 		ASSIGNMENT_FINALIZED: "Team assignment finalized",
 		DEBATE_STARTED: "Debate started",
 		ROUND_OPENED: "New rounds opened",

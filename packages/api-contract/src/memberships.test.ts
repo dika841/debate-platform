@@ -3,6 +3,7 @@ import {
 	joinMembershipInputSchema,
 	listMembersInputSchema,
 	membershipSchema,
+	removeMembershipInputSchema,
 } from "./memberships.ts";
 import { roomDetailSchema, roomSchema } from "./rooms.ts";
 
@@ -54,6 +55,13 @@ describe("membership contract", () => {
 		expect(listMembersInputSchema.parse({ roomId: "room-1", role: "SPECTATOR" }).role).toBe(
 			"SPECTATOR",
 		);
+	});
+
+	it("validates host removal input", () => {
+		expect(
+			removeMembershipInputSchema.parse({ roomId: "room-1", membershipId: "membership-1" }),
+		).toEqual({ roomId: "room-1", membershipId: "membership-1" });
+		expect(() => removeMembershipInputSchema.parse({ roomId: "room-1" })).toThrow();
 	});
 
 	it("adds participation fields to room details", () => {

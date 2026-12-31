@@ -219,6 +219,17 @@ export const useLeaveRoom = () => {
 	});
 };
 
+export const useRemoveMember = () => {
+	const invalidateMemberships = useInvalidateMemberships();
+
+	return useMutation({
+		...orpc.memberships.remove.mutationOptions(),
+		onSuccess: async () => {
+			await invalidateMemberships();
+		},
+	});
+};
+
 export const useAutoAssignTeams = () => {
 	const invalidateMemberships = useInvalidateMemberships();
 

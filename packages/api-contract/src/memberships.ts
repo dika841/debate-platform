@@ -44,6 +44,15 @@ export const leaveMembershipOutputSchema = z.object({
 	left: z.boolean(),
 });
 
+export const removeMembershipInputSchema = z.object({
+	roomId: z.string().min(1),
+	membershipId: z.string().min(1),
+});
+
+export const removeMembershipOutputSchema = z.object({
+	removed: z.boolean(),
+});
+
 export const listMembersInputSchema = z.object({
 	roomId: z.string().min(1),
 	role: membershipRoleSchema.optional(),
@@ -63,5 +72,7 @@ export type TeamSideValue = z.infer<typeof teamSideSchema>;
 export type JoinMembershipInput = z.infer<typeof joinMembershipInputSchema>;
 export type LeaveMembershipInput = z.infer<typeof leaveMembershipInputSchema>;
 export type LeaveMembershipResult = z.infer<typeof leaveMembershipOutputSchema>;
+export type RemoveMembershipInput = z.infer<typeof removeMembershipInputSchema>;
+export type RemoveMembershipResult = z.infer<typeof removeMembershipOutputSchema>;
 export type ListMembersInput = z.infer<typeof listMembersInputSchema>;
 export type ListMembersResult = z.infer<typeof listMembersOutputSchema>;

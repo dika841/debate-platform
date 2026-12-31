@@ -56,6 +56,34 @@ test("joins and leaves a published room", async ({ browser }) => {
 	await memberContext.close();
 });
 
+test("lets the host remove a member and notifies them", async ({ browser }) => {
+	const hostContext = await browser.newContext();
+	const hostPage = await hostContext.newPage();
+	await register(hostPage, "Removal Host");
+	const roomUrl = await publishRoom(hostPage, `E2E Removal ${Date.now()}`);
+
+	const memberContext = await browser.newContext();
+	const memberPage = await memberContext.newPage();
+	await register(memberPage, "Removal Member");
+	await memberPage.goto(roomUrl);
+	await memberPage.getByRole("button", { name: "Join as participant" }).click();
+	await expect(memberPage.getByRole("button", { name: "Leave debate" })).toBeVisible();
+
+	await hostPage.reload();
+	await expect(hostPage.getByText(/Participants:\s*1\/6/)).toBeVisible();
+	await hostPage.getByRole("button", { name: "Remove Removal Member" }).click();
+	await expect(hostPage.getByText(/Participants:\s*0\/6/)).toBeVisible();
+	await expect(hostPage.getByText("No one has joined yet.")).toBeVisible();
+
+	await memberPage.reload();
+	await expect(memberPage.getByRole("button", { name: "Join as participant" })).toBeVisible();
+	await memberPage.goto("/notifications");
+	await expect(memberPage.getByText("Removed from debate")).toBeVisible();
+
+	await hostContext.close();
+	await memberContext.close();
+});
+
 test("lets anonymous visitors see the roster but asks them to sign in to join", async ({
 	browser,
 }) => {

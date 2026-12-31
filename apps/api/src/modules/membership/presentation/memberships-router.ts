@@ -8,6 +8,7 @@ import { notificationServiceFor, safeNotify } from "#/modules/notifications/inde
 import { joinRoom } from "../application/use-cases/join-room.ts";
 import { leaveRoom } from "../application/use-cases/leave-room.ts";
 import { listMembers } from "../application/use-cases/list-members.ts";
+import { removeMember } from "../application/use-cases/remove-member.ts";
 import {
 	createDrizzleMembershipRepository,
 	createDrizzleRoomParticipationReader,
@@ -48,6 +49,27 @@ export const membershipsRouter = {
 
 		try {
 			return await leaveRoom(depsFrom(context), userId, input.roomId);
+		} catch (error) {
+			return toOrpcError(error);
+		}
+	}),
+
+	remove: os.memberships.remove.handler(async ({ context, input }) => {
+		const userId = requireUserId(context);
+
+		try {
+			const removed = await removeMember(depsFrom(context), userId, input);
+
+			await safeNotify(
+				notificationServiceFor(context.db).notifyUser(removed.userId, {
+					type: NOTIFICATION_TYPE.MEMBER_REMOVED,
+					title: "Removed from debate",
+					body: "The host removed you from the debate.",
+					roomId: input.roomId,
+				}),
+			);
+
+			return { removed: true };
 		} catch (error) {
 			return toOrpcError(error);
 		}

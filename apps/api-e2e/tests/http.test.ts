@@ -244,6 +244,46 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			new Set([proUser.id, contraUser.id, spectatorUser.id]),
 		);
 
+		const spectatorMembership = roster.items.find((member) => member.userId === spectatorUser.id);
+
+		if (!spectatorMembership) {
+			throw new Error("Spectator membership was not found");
+		}
+
+		const forbiddenRemove = await pro.rpc("memberships/remove", {
+			roomId,
+			membershipId: spectatorMembership.id,
+		});
+		expect(forbiddenRemove.status).toBe(403);
+
+		const removedMember = await host.rpcData<{ readonly removed: boolean }>("memberships/remove", {
+			roomId,
+			membershipId: spectatorMembership.id,
+		});
+		expect(removedMember.removed).toBe(true);
+
+		const rosterAfterRemove = await agent().rpcData<ListMembersResult>("memberships/list", {
+			roomId,
+		});
+		expect(rosterAfterRemove.items).toHaveLength(2);
+		expect(rosterAfterRemove.items.some((member) => member.userId === spectatorUser.id)).toBe(
+			false,
+		);
+
+		const spectatorNotifications = await spectator.rpcData<ListNotificationsResult>(
+			"notifications/list",
+			{ limit: 50 },
+		);
+		expect(spectatorNotifications.items.some((item) => item.type === "MEMBER_REMOVED")).toBe(true);
+
+		const missingRemove = await host.rpc("memberships/remove", {
+			roomId,
+			membershipId: crypto.randomUUID(),
+		});
+		expect(missingRemove.status).toBe(404);
+
+		await spectator.rpcData("memberships/join", { roomId, role: "SPECTATOR" });
+
 		const assigned = await host.rpcData<AssignmentSummary>("assignments/autoAssign", { roomId });
 		expect(assigned).toMatchObject({ assigned: 2, proCount: 1, contraCount: 1 });
 
@@ -270,6 +310,12 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		const finalized = await host.rpcData<AssignmentSummary>("assignments/finalize", { roomId });
 		expect(finalized.finalizedAt).not.toBeNull();
 		expect(finalized).toMatchObject({ proCount: 1, contraCount: 1 });
+
+		const lockedRemove = await host.rpc("memberships/remove", {
+			roomId,
+			membershipId: proMembership.id,
+		});
+		expect(lockedRemove.status).toBe(409);
 
 		const lateJoin = await late.rpc("memberships/join", { roomId, role: "PARTICIPANT" });
 		expect(lateJoin.status).toBe(409);

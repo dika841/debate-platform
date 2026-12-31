@@ -11,6 +11,7 @@ import {
 	useLeaveRoom,
 	useMembers,
 	usePublishRoom,
+	useRemoveMember,
 	useRoom,
 	useSetTeam,
 } from "@/libs/api/queries.ts";
@@ -42,6 +43,7 @@ function RoomDetailPage() {
 	const cancel = useCancelRoom();
 	const join = useJoinRoom();
 	const leave = useLeaveRoom();
+	const removeMember = useRemoveMember();
 	const autoAssign = useAutoAssignTeams();
 	const setTeam = useSetTeam();
 	const finalize = useFinalizeAssignments();
@@ -86,6 +88,7 @@ function RoomDetailPage() {
 		cancel.isPending ||
 		join.isPending ||
 		leave.isPending ||
+		removeMember.isPending ||
 		autoAssign.isPending ||
 		setTeam.isPending ||
 		finalize.isPending;
@@ -94,6 +97,7 @@ function RoomDetailPage() {
 		cancel.error?.message ??
 		join.error?.message ??
 		leave.error?.message ??
+		removeMember.error?.message ??
 		autoAssign.error?.message ??
 		setTeam.error?.message ??
 		finalize.error?.message ??
@@ -330,65 +334,86 @@ function RoomDetailPage() {
 											/>
 										</span>
 
-										{isHost && assignmentOpen && member.role === "PARTICIPANT" ? (
-											<div className="flex items-center gap-1">
-												<Button
-													size="sm"
-													variant={member.team === "PRO" ? "default" : "outline"}
-													disabled={setTeam.isPending}
-													onClick={() =>
-														void setTeam.mutate({
-															roomId: current.id,
-															membershipId: member.id,
-															team: "PRO",
-														})
-													}
-												>
-													{TEAM.pro}
-												</Button>
-												<Button
-													size="sm"
-													variant={member.team === "CONTRA" ? "default" : "outline"}
-													disabled={setTeam.isPending}
-													onClick={() =>
-														void setTeam.mutate({
-															roomId: current.id,
-															membershipId: member.id,
-															team: "CONTRA",
-														})
-													}
-												>
-													{TEAM.contra}
-												</Button>
-												{member.team ? (
+										<div className="flex flex-wrap items-center gap-2">
+											{isHost && assignmentOpen && member.role === "PARTICIPANT" ? (
+												<div className="flex items-center gap-1">
 													<Button
 														size="sm"
-														variant="ghost"
+														variant={member.team === "PRO" ? "default" : "outline"}
 														disabled={setTeam.isPending}
 														onClick={() =>
 															void setTeam.mutate({
 																roomId: current.id,
 																membershipId: member.id,
-																team: null,
+																team: "PRO",
 															})
 														}
 													>
-														{TEAM.clear}
+														{TEAM.pro}
 													</Button>
-												) : null}
-											</div>
-										) : (
-											<div className="flex items-center gap-2">
-												{member.team ? (
-													<Badge variant={member.team === "PRO" ? "default" : "secondary"}>
-														{member.team}
-													</Badge>
-												) : member.role === "PARTICIPANT" ? (
-													<span className="text-muted-foreground">{TEAM.unassigned}</span>
-												) : null}
-												<Badge variant="secondary">{MEMBERSHIP.role[member.role]}</Badge>
-											</div>
-										)}
+													<Button
+														size="sm"
+														variant={member.team === "CONTRA" ? "default" : "outline"}
+														disabled={setTeam.isPending}
+														onClick={() =>
+															void setTeam.mutate({
+																roomId: current.id,
+																membershipId: member.id,
+																team: "CONTRA",
+															})
+														}
+													>
+														{TEAM.contra}
+													</Button>
+													{member.team ? (
+														<Button
+															size="sm"
+															variant="ghost"
+															disabled={setTeam.isPending}
+															onClick={() =>
+																void setTeam.mutate({
+																	roomId: current.id,
+																	membershipId: member.id,
+																	team: null,
+																})
+															}
+														>
+															{TEAM.clear}
+														</Button>
+													) : null}
+												</div>
+											) : (
+												<div className="flex items-center gap-2">
+													{member.team ? (
+														<Badge variant={member.team === "PRO" ? "default" : "secondary"}>
+															{member.team}
+														</Badge>
+													) : member.role === "PARTICIPANT" ? (
+														<span className="text-muted-foreground">{TEAM.unassigned}</span>
+													) : null}
+													<Badge variant="secondary">{MEMBERSHIP.role[member.role]}</Badge>
+												</div>
+											)}
+											{isHost && assignmentOpen ? (
+												<Button
+													size="sm"
+													variant="ghost"
+													disabled={removeMember.isPending}
+													aria-label={`${MEMBERSHIP.remove} ${member.user.displayName}`}
+													onClick={() =>
+														void removeMember.mutate({
+															roomId: current.id,
+															membershipId: member.id,
+														})
+													}
+												>
+													{removeMember.isPending &&
+													removeMember.variables?.membershipId === member.id
+														? MEMBERSHIP.removing
+														: MEMBERSHIP.remove}
+												</Button>
+											) : null}
+										</div>
 									</li>
 								))}
 							</ul>

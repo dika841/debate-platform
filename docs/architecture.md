@@ -100,7 +100,10 @@ Participants are capped at `teamSize × 2` (both sides) and spectators are
 unlimited. The join transaction locks the room row before counting, so two
 concurrent joins cannot exceed capacity. Joining is idempotent for the same
 role; switching roles requires leaving first. The `team` column is intentionally
-left nullable until team assignment lands in M4.
+left nullable until team assignment lands in M4. Hosts can remove a participant
+or spectator with `memberships.remove` while assignment is still open; removal
+locks after finalization and notifies the removed member with
+`MEMBER_REMOVED`.
 
 `rooms.get` composes the debate-room and membership contexts through the
 `RoomParticipationReader` port, which supplies counts and the viewer role

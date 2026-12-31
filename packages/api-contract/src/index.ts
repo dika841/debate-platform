@@ -22,6 +22,8 @@ import {
 	listMembersInputSchema,
 	listMembersOutputSchema,
 	membershipSchema,
+	removeMembershipInputSchema,
+	removeMembershipOutputSchema,
 } from "./memberships.ts";
 import {
 	createRoomInputSchema,
@@ -89,6 +91,7 @@ export const contract = {
 	memberships: {
 		join: oc.input(joinMembershipInputSchema).output(membershipSchema),
 		leave: oc.input(leaveMembershipInputSchema).output(leaveMembershipOutputSchema),
+		remove: oc.input(removeMembershipInputSchema).output(removeMembershipOutputSchema),
 		list: oc.input(listMembersInputSchema).output(listMembersOutputSchema),
 	},
 	assignments: {

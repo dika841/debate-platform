@@ -9,6 +9,8 @@ export const MEMBERSHIP = {
 	joining: "Joining…",
 	leave: "Leave debate",
 	leaving: "Leaving…",
+	remove: "Remove",
+	removing: "Removing…",
 	signInToJoin: "Sign in to join",
 	full: "Participant slots are full",
 	role: {

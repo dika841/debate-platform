@@ -12,6 +12,7 @@ import type {
 import { joinRoom } from "./join-room.ts";
 import { leaveRoom } from "./leave-room.ts";
 import { listMembers } from "./list-members.ts";
+import { removeMember } from "./remove-member.ts";
 
 const CLOCK = fixedClock("2026-02-01T09:00:00.000Z");
 
@@ -219,6 +220,88 @@ describe("membership use cases", () => {
 				"room-1",
 			),
 		).rejects.toBeInstanceOf(DomainError);
+	});
+
+	it("lets the host remove a member while assignment is open", async () => {
+		const removed: string[] = [];
+		const result = await removeMember(
+			{
+				rooms: roomRepository(hostedRoom("host-1")),
+				memberships: membershipRepository({
+					leave: async (roomId, userId) => {
+						removed.push(`${roomId}:${userId}`);
+						return true;
+					},
+				}),
+			},
+			"host-1",
+			{ roomId: "room-1", membershipId: "membership-1" },
+		);
+
+		expect(result.userId).toBe("member-1");
+		expect(removed).toEqual(["room-1:member-1"]);
+	});
+
+	it("rejects removal by non-hosts and after assignment is finalized", async () => {
+		await expect(
+			removeMember(
+				{
+					rooms: roomRepository(hostedRoom("host-1")),
+					memberships: membershipRepository(),
+				},
+				"member-1",
+				{ roomId: "room-1", membershipId: "membership-1" },
+			),
+		).rejects.toMatchObject({ code: APPLICATION_ERROR_CODE.AUTHORIZATION_DENIED });
+
+		const finalizedRoom = hostedRoom("host-1");
+		const finalized: RoomWithHost = {
+			...finalizedRoom,
+			room: {
+				...finalizedRoom.room,
+				assignmentFinalizedAt: new Date("2026-02-01T10:00:00.000Z"),
+			},
+		};
+
+		await expect(
+			removeMember(
+				{
+					rooms: roomRepository(finalized),
+					memberships: membershipRepository(),
+				},
+				"host-1",
+				{ roomId: "room-1", membershipId: "membership-1" },
+			),
+		).rejects.toBeInstanceOf(DomainError);
+	});
+
+	it("rejects removing a membership from another room or a missing one", async () => {
+		await expect(
+			removeMember(
+				{
+					rooms: roomRepository(hostedRoom("host-1")),
+					memberships: membershipRepository({
+						findById: async () => ({
+							...membership,
+							membership: { ...membership.membership, roomId: "room-other" },
+						}),
+					}),
+				},
+				"host-1",
+				{ roomId: "room-1", membershipId: "membership-1" },
+			),
+		).rejects.toMatchObject({ code: APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND });
+
+		await expect(
+			removeMember(
+				{
+					rooms: roomRepository(hostedRoom("host-1")),
+					memberships: membershipRepository({ findById: async () => null }),
+				},
+				"host-1",
+				{ roomId: "room-1", membershipId: "membership-missing" },
+			),
+		).rejects.toMatchObject({ code: APPLICATION_ERROR_CODE.RESOURCE_NOT_FOUND });
 	});
 
 	it("hides the roster of draft rooms from non-hosts", async () => {

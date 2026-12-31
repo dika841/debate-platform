@@ -329,6 +329,17 @@ All planned domain slices (M2–M7) are now implemented.
 - Migration, unit, contract, HTTP integration, worker integration and Playwright
   coverage for saving and enforcing preferences
 
+## M12 scope (host participant management)
+
+- `memberships.remove` lets a room host remove a participant or spectator
+  while team assignment is still open; non-hosts are rejected and removal
+  locks once assignments are finalized
+- Removed members receive a `MEMBER_REMOVED` notification (also configurable
+  in notification email preferences) and can rejoin while the room is open
+- Roster shows a host-only remove action per member and refreshes counts
+- Unit, contract, HTTP integration and Playwright coverage for removal,
+  authorization, notifications and the post-finalization lock
+
 ## Hardening
 
 ### Rate limits
