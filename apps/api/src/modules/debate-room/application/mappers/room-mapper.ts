@@ -1,6 +1,6 @@
-import type { Room, RoomDetail } from "@app/api-contract";
+import type { Room, RoomDetail, RoomListItem } from "@app/api-contract";
 import type { RoomParticipationSnapshot } from "../ports/room-participation-reader.ts";
-import type { RoomWithHost } from "../ports/room-repository.ts";
+import type { RoomListItem as RoomListRecord, RoomWithHost } from "../ports/room-repository.ts";
 
 export const toRoomDto = ({ room, host }: RoomWithHost, actorId: string | null): Room => ({
 	id: room.id,
@@ -23,6 +23,12 @@ export const toRoomDto = ({ room, host }: RoomWithHost, actorId: string | null):
 	createdAt: room.createdAt.toISOString(),
 	updatedAt: room.updatedAt.toISOString(),
 	isHost: actorId !== null && room.hostId === actorId,
+});
+
+export const toRoomListItemDto = (item: RoomListRecord, actorId: string | null): RoomListItem => ({
+	...toRoomDto(item, actorId),
+	participantCount: item.participantCount,
+	spectatorCount: item.spectatorCount,
 });
 
 export const toRoomDetailDto = (

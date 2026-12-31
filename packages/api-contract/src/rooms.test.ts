@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	createRoomInputSchema,
 	listRoomsInputSchema,
+	listRoomsOutputSchema,
 	roomSchema,
 	updateRoomInputSchema,
 } from "./rooms.ts";
@@ -69,5 +70,23 @@ describe("room contract", () => {
 
 	it("rejects unknown room statuses", () => {
 		expect(() => roomSchema.parse({ ...room, status: "ARCHIVED" })).toThrow();
+	});
+
+	it("validates discovery filters and list participation counts", () => {
+		const input = listRoomsInputSchema.parse({
+			availability: "open",
+			sort: "oldest",
+		});
+		expect(input.availability).toBe("open");
+		expect(input.sort).toBe("oldest");
+		expect(() => listRoomsInputSchema.parse({ availability: "full" })).toThrow();
+		expect(() => listRoomsInputSchema.parse({ sort: "popular" })).toThrow();
+
+		const list = listRoomsOutputSchema.parse({
+			items: [{ ...room, participantCount: 2, spectatorCount: 3 }],
+			nextCursor: null,
+		});
+		expect(list.items[0]?.participantCount).toBe(2);
+		expect(() => listRoomsOutputSchema.parse({ items: [room], nextCursor: null })).toThrow();
 	});
 });

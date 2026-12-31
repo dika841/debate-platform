@@ -5,7 +5,7 @@ describe("worker jobs", () => {
 	it("skips every job without a database URL", async () => {
 		const results = await runScheduledJobs(new Date("2026-05-01T00:00:00.000Z"), {});
 
-		expect(results).toHaveLength(4);
+		expect(results).toHaveLength(5);
 
 		for (const name of Object.values(JOBS)) {
 			const result = results.find((entry) => entry.name === name);
@@ -26,6 +26,7 @@ describe("worker jobs", () => {
 		expect(results.map((result) => result.name)).toEqual([
 			JOBS.ROUND_DEADLINE,
 			JOBS.VOTING_CLOSE,
+			JOBS.RESULTS_FINALIZE,
 			JOBS.NOTIFICATION_DISPATCH,
 			JOBS.RETENTION_CLEANUP,
 		]);

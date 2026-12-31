@@ -161,6 +161,13 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		});
 		expect(publicDraftSearch.items).toHaveLength(0);
 
+		const publicDraftStatus = await anonymous.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			status: "DRAFT",
+			search: created.title,
+		});
+		expect(publicDraftStatus.items).toHaveLength(0);
+
 		const updatedTitle = `${created.title} updated`;
 		const updated = await host.rpcData<Room>("rooms/update", {
 			id: created.id,
@@ -178,6 +185,22 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			search: updatedTitle,
 		});
 		expect(search.items.map((room) => room.id)).toContain(created.id);
+		expect(search.items[0]).toMatchObject({ participantCount: 0, spectatorCount: 0 });
+
+		const openSearch = await anonymous.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			availability: "open",
+			sort: "oldest",
+			search: updatedTitle,
+		});
+		expect(openSearch.items.map((room) => room.id)).toContain(created.id);
+
+		const completedSearch = await anonymous.rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			status: "COMPLETED",
+			search: updatedTitle,
+		});
+		expect(completedSearch.items).toHaveLength(0);
 
 		const detail = await anonymous.rpcData<RoomDetail>("rooms/get", { id: created.id });
 		expect(detail).toMatchObject({
@@ -316,6 +339,14 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			membershipId: proMembership.id,
 		});
 		expect(lockedRemove.status).toBe(409);
+
+		const openAfterFinalize = await agent().rpcData<ListRoomsResult>("rooms/list", {
+			scope: "public",
+			availability: "open",
+			search: created.title,
+			limit: 50,
+		});
+		expect(openAfterFinalize.items.some((room) => room.id === roomId)).toBe(false);
 
 		const lateJoin = await late.rpc("memberships/join", { roomId, role: "PARTICIPANT" });
 		expect(lateJoin.status).toBe(409);

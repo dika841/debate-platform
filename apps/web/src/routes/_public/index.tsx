@@ -2,6 +2,14 @@ import { APP, HEALTH, NAV, ROOM } from "@app/messages";
 import { Badge } from "@app/components/ui/badge";
 import { Button } from "@app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@app/components/ui/card";
+import { Label } from "@app/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@app/components/ui/select";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useHealth, useInfiniteRooms } from "@/libs/api/queries.ts";
@@ -15,14 +23,30 @@ export const Route = createFileRoute("/_public/")({
 	component: HomePage,
 });
 
+const STATUS_FILTERS = [
+	{ value: "all", label: ROOM.statusAll },
+	{ value: "PUBLISHED", label: ROOM.status.PUBLISHED },
+	{ value: "IN_PROGRESS", label: ROOM.status.IN_PROGRESS },
+	{ value: "COMPLETED", label: ROOM.status.COMPLETED },
+] as const;
+
+type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
+type RoomSort = "newest" | "oldest";
+
 function HomePage() {
 	const health = useHealth();
 	const session = useSession();
 	const [search, setSearch] = useState("");
+	const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+	const [openOnly, setOpenOnly] = useState(false);
+	const [sort, setSort] = useState<RoomSort>("newest");
 	const searchTerm = search.trim();
 	const rooms = useInfiniteRooms({
 		scope: "public",
 		search: searchTerm ? searchTerm : undefined,
+		status: statusFilter === "all" ? undefined : statusFilter,
+		availability: openOnly ? "open" : undefined,
+		sort,
 	});
 	const roomItems = useMemo(
 		() => rooms.data?.pages.flatMap((page) => page.items) ?? [],
@@ -140,6 +164,50 @@ function HomePage() {
 
 				<div className="flex flex-wrap items-center gap-2">
 					<SearchField value={search} onChange={setSearch} suggestions={suggestions} />
+
+					<fieldset
+						className="m-0 flex flex-wrap items-center gap-1 border-0 p-0"
+						aria-label={ROOM.filtersLabel}
+					>
+						{STATUS_FILTERS.map((filter) => (
+							<Button
+								key={filter.value}
+								size="sm"
+								variant={statusFilter === filter.value ? "default" : "outline"}
+								aria-pressed={statusFilter === filter.value}
+								onClick={() => setStatusFilter(filter.value)}
+							>
+								{filter.label}
+							</Button>
+						))}
+					</fieldset>
+
+					<Button
+						size="sm"
+						variant={openOnly ? "default" : "outline"}
+						aria-pressed={openOnly}
+						onClick={() => setOpenOnly((current) => !current)}
+					>
+						{ROOM.openOnly}
+					</Button>
+
+					<div className="flex items-center gap-2">
+						<Label
+							htmlFor="rooms-sort"
+							className="font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase"
+						>
+							{ROOM.sortLabel}
+						</Label>
+						<Select value={sort} onValueChange={(value) => setSort(value as RoomSort)}>
+							<SelectTrigger id="rooms-sort" size="sm" aria-label={ROOM.sortLabel}>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="newest">{ROOM.sortNewest}</SelectItem>
+								<SelectItem value="oldest">{ROOM.sortOldest}</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 				</div>
 
 				{rooms.isPending ? <RoomGridSkeleton /> : null}
@@ -155,7 +223,11 @@ function HomePage() {
 
 				{rooms.data && roomItems.length === 0 ? (
 					<p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-						{searchTerm ? ROOM.emptySearch : ROOM.emptyExplore}
+						{searchTerm
+							? ROOM.emptySearch
+							: statusFilter !== "all" || openOnly
+								? ROOM.emptyFilters
+								: ROOM.emptyExplore}
 					</p>
 				) : null}
 

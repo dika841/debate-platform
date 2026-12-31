@@ -45,6 +45,13 @@ export const roomSchema = z.object({
 	isHost: z.boolean(),
 });
 
+export const roomListItemSchema = roomSchema.extend({
+	participantCount: z.number().int().nonnegative(),
+	spectatorCount: z.number().int().nonnegative(),
+});
+
+export const roomListSortSchema = z.enum(["newest", "oldest"]);
+
 export const roomDetailSchema = roomSchema.extend({
 	participantCount: z.number().int().nonnegative(),
 	spectatorCount: z.number().int().nonnegative(),
@@ -63,13 +70,15 @@ export const roomIdInputSchema = z.object({
 export const listRoomsInputSchema = z.object({
 	scope: z.enum(["public", "mine", "joined"]).default("public"),
 	status: roomStatusSchema.optional(),
+	availability: z.enum(["all", "open"]).optional(),
+	sort: roomListSortSchema.optional(),
 	search: z.string().trim().min(1).max(ROOM_TITLE_MAX).optional(),
 	cursor: z.string().min(1).optional(),
 	limit: z.number().int().min(1).max(50).optional(),
 });
 
 export const listRoomsOutputSchema = z.object({
-	items: z.array(roomSchema),
+	items: z.array(roomListItemSchema),
 	nextCursor: z.string().nullable(),
 });
 
@@ -96,6 +105,8 @@ export const updateRoomInputSchema = roomConfigurationSchema.partial().extend({
 });
 
 export type Room = z.infer<typeof roomSchema>;
+export type RoomListItem = z.infer<typeof roomListItemSchema>;
+export type RoomListSort = z.infer<typeof roomListSortSchema>;
 export type RoomDetail = z.infer<typeof roomDetailSchema>;
 export type RoomHost = z.infer<typeof roomHostSchema>;
 export type RoomStatusValue = z.infer<typeof roomStatusSchema>;

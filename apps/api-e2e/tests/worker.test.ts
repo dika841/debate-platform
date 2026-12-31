@@ -25,6 +25,24 @@ type NotificationTypeRow = {
 	readonly type: string;
 };
 
+type RoundResultRow = {
+	readonly round_id: string;
+	readonly outcome: string;
+	readonly pro_count: number;
+	readonly contra_count: number;
+	readonly total_votes: number;
+	readonly finalized_by_id: string;
+};
+
+type RoomResultRow = {
+	readonly room_id: string;
+	readonly outcome: string;
+	readonly pro_wins: number;
+	readonly contra_wins: number;
+	readonly draws: number;
+	readonly finalized_by_id: string;
+};
+
 const createUser = async (
 	id: string,
 	name: string,
@@ -442,5 +460,158 @@ describe.skipIf(!databaseUrl)("worker automation integration", () => {
 			reason: "no pending notifications",
 		});
 		expect(requests).toHaveLength(1);
+	});
+
+	it("auto-finalizes closed rounds and completes rooms once voting ends", async () => {
+		const url = databaseUrl as string;
+		const now = new Date("2026-08-03T12:00:00.000Z");
+		const host = await createUser(crypto.randomUUID(), "Results Host", "worker-results-host", now);
+		const voter = await createUser(
+			crypto.randomUUID(),
+			"Results Voter",
+			"worker-results-voter",
+			now,
+		);
+		const roomId = crypto.randomUUID();
+		const roundId = crypto.randomUUID();
+		const emptyRoomId = crypto.randomUUID();
+		const emptyRoundId = crypto.randomUUID();
+
+		await execute(`update notifications set read_at = $1 where read_at is null`, [now]);
+
+		await execute(
+			`insert into debate_rooms
+				(id, host_id, title, motion, status, team_size, round_count,
+				 submission_duration_minutes, voting_duration_minutes, spectator_voting_enabled,
+				 published_at, assignment_finalized_at, created_at, updated_at)
+			 values ($1, $2, 'Results room', 'This house would finalize results automatically', 'IN_PROGRESS', 1, 1,
+				 5, 5, true, $3, $3, $3, $3)`,
+			[roomId, host.id, new Date(now.getTime() - 3_600_000)],
+		);
+		await execute(
+			`insert into debate_rounds
+				(id, room_id, round_number, status, opens_at, submission_deadline, voting_deadline, created_at, updated_at)
+			 values ($1, $2, 1, 'CLOSED', $3, $4, $3, $3, $3)`,
+			[roundId, roomId, new Date(now.getTime() - 600_000), new Date(now.getTime() - 300_000)],
+		);
+		await execute(
+			`insert into round_votes (id, round_id, room_id, voter_id, team, cast_at)
+			 values ($1, $2, $3, $4, 'PRO', $5), ($6, $2, $3, $7, 'CONTRA', $5)`,
+			[crypto.randomUUID(), roundId, roomId, host.id, now, crypto.randomUUID(), voter.id],
+		);
+
+		await execute(
+			`insert into debate_rooms
+				(id, host_id, title, motion, status, team_size, round_count,
+				 submission_duration_minutes, voting_duration_minutes, spectator_voting_enabled,
+				 published_at, assignment_finalized_at, created_at, updated_at)
+			 values ($1, $2, 'Empty results room', 'This house would skip rounds without votes', 'IN_PROGRESS', 1, 1,
+				 5, 5, true, $3, $3, $3, $3)`,
+			[emptyRoomId, host.id, new Date(now.getTime() - 3_600_000)],
+		);
+		await execute(
+			`insert into debate_rounds
+				(id, room_id, round_number, status, opens_at, submission_deadline, voting_deadline, created_at, updated_at)
+			 values ($1, $2, 1, 'CLOSED', $3, $4, $3, $3, $3)`,
+			[
+				emptyRoundId,
+				emptyRoomId,
+				new Date(now.getTime() - 600_000),
+				new Date(now.getTime() - 300_000),
+			],
+		);
+
+		const env = {
+			NODE_ENV: "test",
+			DATABASE_URL: url,
+			RESEND_API_KEY: "re_test",
+			EMAIL_FROM: "Debate Platform <debate@example.com>",
+			WEB_ORIGIN: "https://debate.example.com",
+			fetchImpl: (async () => new Response(null, { status: 200 })) as typeof fetch,
+		};
+
+		const results = await runScheduledJobs(now, env);
+		expect(results.find((result) => result.name === JOBS.RESULTS_FINALIZE)).toEqual({
+			name: JOBS.RESULTS_FINALIZE,
+			executed: true,
+			reason: "finalized 1 round result(s), 1 room result(s)",
+		});
+
+		const roundResult = await query<RoundResultRow>(
+			`select round_id, outcome, pro_count, contra_count, total_votes, finalized_by_id
+			 from round_results where round_id = $1`,
+			[roundId],
+		);
+		expect(roundResult).toEqual([
+			{
+				round_id: roundId,
+				outcome: "DRAW",
+				pro_count: 1,
+				contra_count: 1,
+				total_votes: 2,
+				finalized_by_id: host.id,
+			},
+		]);
+
+		const roomResult = await query<RoomResultRow>(
+			`select room_id, outcome, pro_wins, contra_wins, draws, finalized_by_id
+			 from room_results where room_id = $1`,
+			[roomId],
+		);
+		expect(roomResult).toEqual([
+			{
+				room_id: roomId,
+				outcome: "DRAW",
+				pro_wins: 0,
+				contra_wins: 0,
+				draws: 1,
+				finalized_by_id: host.id,
+			},
+		]);
+
+		const [completedRoom] = await query<{ readonly status: string }>(
+			`select status from debate_rooms where id = $1`,
+			[roomId],
+		);
+		expect(completedRoom?.status).toBe("COMPLETED");
+
+		const resultNotifications = await query<NotificationTypeRow>(
+			`select type from notifications
+			 where user_id = $1 and room_id = $2 and type in ('ROUND_RESULT', 'ROOM_RESULT')`,
+			[host.id, roomId],
+		);
+		expect(resultNotifications.map((row) => row.type).sort()).toEqual([
+			"ROOM_RESULT",
+			"ROUND_RESULT",
+		]);
+
+		const auditRows = await query<{ readonly action: string; readonly actor_role: string }>(
+			`select action, actor_role from audit_events
+			 where entity_id = any($1::text[]) and action in ('result.finalize_round', 'result.finalize_room')
+			 order by action`,
+			[[roundId, roomId]],
+		);
+		expect(auditRows).toEqual([
+			{ action: "result.finalize_room", actor_role: "SYSTEM" },
+			{ action: "result.finalize_round", actor_role: "SYSTEM" },
+		]);
+
+		const [emptyRoom] = await query<{ readonly status: string }>(
+			`select status from debate_rooms where id = $1`,
+			[emptyRoomId],
+		);
+		expect(emptyRoom?.status).toBe("IN_PROGRESS");
+		const emptyResults = await query<{ readonly id: string }>(
+			`select id from round_results where round_id = $1`,
+			[emptyRoundId],
+		);
+		expect(emptyResults).toHaveLength(0);
+
+		const rerun = await runScheduledJobs(now, env);
+		expect(rerun.find((result) => result.name === JOBS.RESULTS_FINALIZE)).toEqual({
+			name: JOBS.RESULTS_FINALIZE,
+			executed: false,
+			reason: "no results ready",
+		});
 	});
 });

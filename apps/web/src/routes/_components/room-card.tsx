@@ -1,4 +1,4 @@
-import type { Room } from "@app/api-contract";
+import type { RoomListItem } from "@app/api-contract";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@app/components/ui/card";
 import { ROOM } from "@app/messages";
 import { Link } from "@tanstack/react-router";
@@ -6,7 +6,7 @@ import { match } from "ts-pattern";
 import { RoomStatusBadge } from "@/routes/_components/room-status-badge.tsx";
 import { UserLink } from "@/routes/_components/user-link.tsx";
 
-const accentFor = (status: Room["status"]) =>
+const accentFor = (status: RoomListItem["status"]) =>
 	match(status)
 		.with("PUBLISHED", () => "border-t-primary/60")
 		.with("IN_PROGRESS", () => "border-t-chart-2/70")
@@ -14,7 +14,7 @@ const accentFor = (status: Room["status"]) =>
 		.with("COMPLETED", () => "border-t-muted-foreground/40")
 		.otherwise(() => "border-t-border");
 
-export const RoomCard = ({ room }: { room: Room }) => (
+export const RoomCard = ({ room }: { room: RoomListItem }) => (
 	<Card
 		className={`h-full border-t-2 transition-all hover:-translate-y-0.5 hover:border-t-primary hover:shadow-[0_6px_0_-4px_rgba(35,32,26,0.18)] ${accentFor(room.status)}`}
 	>
@@ -40,6 +40,10 @@ export const RoomCard = ({ room }: { room: Room }) => (
 			</p>
 			<p className="font-mono text-[10px] tracking-[0.12em]">
 				{ROOM.formatValue(room.teamSize, room.roundCount)}
+			</p>
+			<p className="font-mono text-[10px] tracking-[0.12em]">
+				{ROOM.participants(room.participantCount, room.teamSize * 2)} ·{" "}
+				{ROOM.spectators(room.spectatorCount)}
 			</p>
 		</CardContent>
 	</Card>

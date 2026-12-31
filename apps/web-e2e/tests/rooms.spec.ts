@@ -63,6 +63,36 @@ test("cancels a published room", async ({ page }) => {
 	await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
 });
 
+test("filters and sorts rooms on the explore page", async ({ page }) => {
+	await register(page);
+	const title = `E2E Discovery ${Date.now()}`;
+	await createDraft(page, title);
+	await page.getByRole("button", { name: "Publish debate" }).click();
+	await expect(page.getByText("Open", { exact: true })).toBeVisible();
+
+	await page.goto("/");
+	const search = page.getByRole("combobox", { name: "Search debates" });
+	await search.fill(title);
+	const roomLink = page.getByRole("link", { name: title });
+	const roomCard = page.locator('[data-slot="card"]').filter({ has: roomLink });
+	await expect(roomCard).toHaveCount(1);
+	await expect(roomCard.getByText("0/6 participants · 0 spectators")).toBeVisible();
+
+	await page.getByRole("button", { name: "Completed", exact: true }).click();
+	await expect(page.getByText("No debates match your search.")).toBeVisible();
+
+	await page.getByRole("button", { name: "Open", exact: true }).click();
+	await expect(roomLink).toBeVisible();
+
+	await page.getByRole("button", { name: "Open for joining" }).click();
+	await expect(roomLink).toBeVisible();
+
+	const sort = page.getByRole("combobox", { name: "Sort by" });
+	await sort.click();
+	await page.getByRole("option", { name: "Oldest first" }).click();
+	await expect(roomLink).toBeVisible();
+});
+
 test("filters rooms with debounced search", async ({ page }) => {
 	await register(page);
 	const title = `E2E Search Debate ${Date.now()}`;

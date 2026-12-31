@@ -1,10 +1,11 @@
 import type { Database } from "@app/database";
 import { debateRooms, roomMemberships, userProfiles, users } from "@app/database/schema";
-import type { RoomStatus } from "@app/shared";
-import { and, desc, eq, ilike, inArray, lt, or, type SQL } from "drizzle-orm";
+import { ROOM_STATUS, type RoomStatus } from "@app/shared";
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { decodeCursor, encodeCursor } from "#/platform/persistence/cursor.ts";
 import type {
 	RoomListFilter,
+	RoomListItem,
 	RoomPage,
 	RoomRepository,
 	RoomWithHost,
@@ -84,6 +85,14 @@ const rowToRoom = (row: RoomRow): RoomWithHost => ({
 	},
 });
 
+const rowToListItem = (
+	row: RoomRow & { readonly participantCount: unknown; readonly spectatorCount: unknown },
+): RoomListItem => ({
+	...rowToRoom(row),
+	participantCount: Number(row.participantCount ?? 0),
+	spectatorCount: Number(row.spectatorCount ?? 0),
+});
+
 export const createDrizzleRoomRepository = (db: Database): RoomRepository => {
 	const findById = async (id: string): Promise<RoomWithHost | null> => {
 		const [row] = await db
@@ -141,6 +150,11 @@ export const createDrizzleRoomRepository = (db: Database): RoomRepository => {
 				conditions.push(inArray(debateRooms.status, [...filter.statuses]));
 			}
 
+			if (filter.openOnly) {
+				conditions.push(eq(debateRooms.status, ROOM_STATUS.PUBLISHED));
+				conditions.push(isNull(debateRooms.assignmentFinalizedAt));
+			}
+
 			if (filter.search) {
 				const pattern = `%${escapeLike(filter.search)}%`;
 				const searchCondition = or(
@@ -153,30 +167,60 @@ export const createDrizzleRoomRepository = (db: Database): RoomRepository => {
 				}
 			}
 
+			const oldestFirst = filter.sort === "oldest";
 			const cursor = decodeCursor(filter.cursor);
 			if (cursor) {
-				const cursorCondition = or(
-					lt(debateRooms.createdAt, cursor.timestamp),
-					and(eq(debateRooms.createdAt, cursor.timestamp), lt(debateRooms.id, cursor.id)),
-				);
+				const cursorCondition = oldestFirst
+					? or(
+							gt(debateRooms.createdAt, cursor.timestamp),
+							and(eq(debateRooms.createdAt, cursor.timestamp), gt(debateRooms.id, cursor.id)),
+						)
+					: or(
+							lt(debateRooms.createdAt, cursor.timestamp),
+							and(eq(debateRooms.createdAt, cursor.timestamp), lt(debateRooms.id, cursor.id)),
+						);
 
 				if (cursorCondition) {
 					conditions.push(cursorCondition);
 				}
 			}
 
+			const membershipCounts = db
+				.select({
+					roomId: roomMemberships.roomId,
+					participantCount:
+						sql<number>`count(*) filter (where ${roomMemberships.role} = 'PARTICIPANT')::int`.as(
+							"participant_count",
+						),
+					spectatorCount:
+						sql<number>`count(*) filter (where ${roomMemberships.role} = 'SPECTATOR')::int`.as(
+							"spectator_count",
+						),
+				})
+				.from(roomMemberships)
+				.groupBy(roomMemberships.roomId)
+				.as("membership_counts");
+
 			const rows = await db
-				.select(roomSelection)
+				.select({
+					...roomSelection,
+					participantCount: sql<number>`coalesce(${membershipCounts.participantCount}, 0)::int`,
+					spectatorCount: sql<number>`coalesce(${membershipCounts.spectatorCount}, 0)::int`,
+				})
 				.from(debateRooms)
 				.innerJoin(users, eq(debateRooms.hostId, users.id))
 				.leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+				.leftJoin(membershipCounts, eq(membershipCounts.roomId, debateRooms.id))
 				.where(conditions.length > 0 ? and(...conditions) : undefined)
-				.orderBy(desc(debateRooms.createdAt), desc(debateRooms.id))
+				.orderBy(
+					oldestFirst ? asc(debateRooms.createdAt) : desc(debateRooms.createdAt),
+					oldestFirst ? asc(debateRooms.id) : desc(debateRooms.id),
+				)
 				.limit(filter.limit + 1);
 
 			const hasMore = rows.length > filter.limit;
 			const pageRows = hasMore ? rows.slice(0, filter.limit) : rows;
-			const items = pageRows.map(rowToRoom);
+			const items = pageRows.map(rowToListItem);
 			const lastItem = items.at(-1);
 
 			return {

@@ -6,10 +6,21 @@ import {
 	debateRounds,
 	notifications,
 	roomMemberships,
+	roomResults,
+	roundResults,
+	roundVotes,
 } from "@app/database/schema";
 import { createLogger, redactError } from "@app/logger";
-import { NOTIFICATION_TYPE, REPORT_STATUS, ROUND_STATUS, ROOM_STATUS } from "@app/shared";
-import { and, eq, isNotNull, lt, lte, ne } from "drizzle-orm";
+import {
+	NOTIFICATION_TYPE,
+	REPORT_STATUS,
+	RESULT_OUTCOME,
+	ROOM_STATUS,
+	ROUND_STATUS,
+	TEAM_SIDE,
+	type ResultOutcome,
+} from "@app/shared";
+import { and, asc, eq, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import {
 	dispatchPendingNotifications,
 	type NotificationDispatchEnv,
@@ -18,6 +29,7 @@ import {
 export const JOBS = {
 	ROUND_DEADLINE: "round.deadline",
 	VOTING_CLOSE: "voting.close",
+	RESULTS_FINALIZE: "results.finalize",
 	NOTIFICATION_DISPATCH: "notification.dispatch",
 	RETENTION_CLEANUP: "retention.cleanup",
 } as const;
@@ -243,6 +255,219 @@ const closeExpiredVotingRounds = async (
 	}
 };
 
+const autoFinalizeResults = async (
+	databaseUrl: string,
+	now: Date,
+): Promise<{ rounds: number; rooms: number }> => {
+	const handle = databaseCreate(databaseUrl);
+
+	try {
+		return await handle.db.transaction(async (tx) => {
+			let roundsFinalized = 0;
+			let roomsFinalized = 0;
+
+			const closedRounds = await tx
+				.select({
+					id: debateRounds.id,
+					roomId: debateRounds.roomId,
+					roundNumber: debateRounds.roundNumber,
+					hostId: debateRooms.hostId,
+				})
+				.from(debateRounds)
+				.innerJoin(debateRooms, eq(debateRounds.roomId, debateRooms.id))
+				.leftJoin(roundResults, eq(roundResults.roundId, debateRounds.id))
+				.where(
+					and(
+						eq(debateRooms.status, ROOM_STATUS.IN_PROGRESS),
+						eq(debateRounds.status, ROUND_STATUS.CLOSED),
+						isNull(roundResults.id),
+					),
+				)
+				.orderBy(asc(debateRounds.id))
+				.limit(100);
+
+			for (const round of closedRounds) {
+				const votes = await tx
+					.select({ team: roundVotes.team })
+					.from(roundVotes)
+					.where(eq(roundVotes.roundId, round.id));
+				const proCount = votes.filter((vote) => vote.team === TEAM_SIDE.PRO).length;
+				const contraCount = votes.length - proCount;
+				const totalVotes = proCount + contraCount;
+
+				// Mirrors the results domain rule: a round without votes cannot be
+				// finalized, so the host can still decide how to proceed manually.
+				if (totalVotes < 1) {
+					continue;
+				}
+
+				const outcome: ResultOutcome =
+					proCount === contraCount
+						? RESULT_OUTCOME.DRAW
+						: proCount > contraCount
+							? RESULT_OUTCOME.PRO
+							: RESULT_OUTCOME.CONTRA;
+
+				const inserted = await tx
+					.insert(roundResults)
+					.values({
+						id: crypto.randomUUID(),
+						roundId: round.id,
+						roomId: round.roomId,
+						outcome,
+						proCount,
+						contraCount,
+						totalVotes,
+						finalizedById: round.hostId,
+						finalizedAt: now,
+					})
+					.onConflictDoNothing()
+					.returning({ id: roundResults.id });
+
+				if (inserted.length === 0) {
+					continue;
+				}
+
+				roundsFinalized += 1;
+
+				await notifyRoom(
+					tx,
+					{
+						roomId: round.roomId,
+						hostId: round.hostId,
+						type: NOTIFICATION_TYPE.ROUND_RESULT,
+						title: `Round ${round.roundNumber} result`,
+						body: `${outcome}: PRO ${proCount} · CONTRA ${contraCount} (${totalVotes} votes).`,
+						roundId: round.id,
+					},
+					now,
+				);
+
+				await tx.insert(auditEvents).values({
+					id: crypto.randomUUID(),
+					actorId: null,
+					actorRole: "SYSTEM",
+					action: "result.finalize_round",
+					entityType: "round",
+					entityId: round.id,
+					metadata: {
+						roomId: round.roomId,
+						outcome,
+						proCount,
+						contraCount,
+						totalVotes,
+						auto: true,
+					},
+					createdAt: now,
+				});
+			}
+
+			const openRooms = await tx
+				.select({ id: debateRooms.id, hostId: debateRooms.hostId })
+				.from(debateRooms)
+				.leftJoin(roomResults, eq(roomResults.roomId, debateRooms.id))
+				.where(and(eq(debateRooms.status, ROOM_STATUS.IN_PROGRESS), isNull(roomResults.id)))
+				.orderBy(asc(debateRooms.id))
+				.limit(100);
+
+			for (const room of openRooms) {
+				const rounds = await tx
+					.select({
+						status: debateRounds.status,
+						outcome: roundResults.outcome,
+					})
+					.from(debateRounds)
+					.leftJoin(roundResults, eq(roundResults.roundId, debateRounds.id))
+					.where(eq(debateRounds.roomId, room.id));
+
+				if (rounds.length === 0) {
+					continue;
+				}
+
+				if (
+					rounds.some((round) => round.status !== ROUND_STATUS.CLOSED || round.outcome === null)
+				) {
+					continue;
+				}
+
+				const outcomes = rounds.map((round) => round.outcome as ResultOutcome);
+				const proWins = outcomes.filter((outcome) => outcome === RESULT_OUTCOME.PRO).length;
+				const contraWins = outcomes.filter((outcome) => outcome === RESULT_OUTCOME.CONTRA).length;
+				const draws = outcomes.filter((outcome) => outcome === RESULT_OUTCOME.DRAW).length;
+				const outcome =
+					proWins === contraWins
+						? RESULT_OUTCOME.DRAW
+						: proWins > contraWins
+							? RESULT_OUTCOME.PRO
+							: RESULT_OUTCOME.CONTRA;
+
+				const inserted = await tx
+					.insert(roomResults)
+					.values({
+						id: crypto.randomUUID(),
+						roomId: room.id,
+						outcome,
+						proWins,
+						contraWins,
+						draws,
+						finalizedById: room.hostId,
+						finalizedAt: now,
+					})
+					.onConflictDoNothing()
+					.returning({ id: roomResults.id });
+
+				if (inserted.length === 0) {
+					continue;
+				}
+
+				await tx
+					.update(debateRooms)
+					.set({ status: ROOM_STATUS.COMPLETED, updatedAt: now })
+					.where(and(eq(debateRooms.id, room.id), eq(debateRooms.status, ROOM_STATUS.IN_PROGRESS)));
+
+				roomsFinalized += 1;
+
+				await notifyRoom(
+					tx,
+					{
+						roomId: room.id,
+						hostId: room.hostId,
+						type: NOTIFICATION_TYPE.ROOM_RESULT,
+						title: "Debate completed",
+						body:
+							outcome === RESULT_OUTCOME.DRAW
+								? `The debate ended in a draw: PRO ${proWins} · CONTRA ${contraWins}.`
+								: `${outcome} won the debate: PRO ${proWins} · CONTRA ${contraWins}.`,
+						roundId: null,
+					},
+					now,
+				);
+
+				await tx.insert(auditEvents).values({
+					id: crypto.randomUUID(),
+					actorId: null,
+					actorRole: "SYSTEM",
+					action: "result.finalize_room",
+					entityType: "room",
+					entityId: room.id,
+					metadata: {
+						outcome,
+						proWins,
+						contraWins,
+						draws,
+						auto: true,
+					},
+					createdAt: now,
+				});
+			}
+
+			return { rounds: roundsFinalized, rooms: roomsFinalized };
+		});
+	} finally {
+		await handle.close();
+	}
+};
+
 const retentionDays = (value: string | undefined, fallback: number): number => {
 	const parsed = Number(value);
 	return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
@@ -313,6 +538,7 @@ export const runScheduledJobs = async (
 		results.push(
 			failed(JOBS.ROUND_DEADLINE, "DATABASE_URL is not configured"),
 			failed(JOBS.VOTING_CLOSE, "DATABASE_URL is not configured"),
+			failed(JOBS.RESULTS_FINALIZE, "DATABASE_URL is not configured"),
 			failed(JOBS.NOTIFICATION_DISPATCH, "DATABASE_URL is not configured"),
 			failed(JOBS.RETENTION_CLEANUP, "DATABASE_URL is not configured"),
 		);
@@ -348,6 +574,23 @@ export const runScheduledJobs = async (
 	} catch (error) {
 		logger.error({ err: redactError(error) }, "job.voting_close.failed");
 		results.push(failed(JOBS.VOTING_CLOSE, "voting close job failed"));
+	}
+
+	try {
+		const outcome = await autoFinalizeResults(env.DATABASE_URL, now);
+		const finalized = outcome.rounds + outcome.rooms;
+
+		results.push({
+			name: JOBS.RESULTS_FINALIZE,
+			executed: finalized > 0,
+			reason:
+				finalized > 0
+					? `finalized ${outcome.rounds} round result(s), ${outcome.rooms} room result(s)`
+					: "no results ready",
+		});
+	} catch (error) {
+		logger.error({ err: redactError(error) }, "job.results_finalize.failed");
+		results.push(failed(JOBS.RESULTS_FINALIZE, "results finalize job failed"));
 	}
 
 	try {

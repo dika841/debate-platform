@@ -5,7 +5,7 @@ import {
 	pageRequest,
 	PUBLIC_ROOM_STATUSES,
 } from "@app/shared";
-import { toRoomDto } from "../mappers/room-mapper.ts";
+import { toRoomListItemDto } from "../mappers/room-mapper.ts";
 import type { RoomRepository } from "../ports/room-repository.ts";
 
 export type ListRoomsDeps = {
@@ -26,6 +26,16 @@ export const listRooms = async (
 		);
 	}
 
+	// Public discovery must never expose drafts or cancelled rooms, even when a
+	// caller explicitly asks for a non-public status filter.
+	if (
+		scope === "public" &&
+		input.status !== undefined &&
+		!PUBLIC_ROOM_STATUSES.includes(input.status)
+	) {
+		return { items: [], nextCursor: null };
+	}
+
 	const page = pageRequest({ cursor: input.cursor, limit: input.limit });
 
 	const result = await deps.repository.list({
@@ -33,13 +43,15 @@ export const listRooms = async (
 		memberId: scope === "joined" ? (actorId ?? undefined) : undefined,
 		status: input.status,
 		statuses: scope === "public" && !input.status ? PUBLIC_ROOM_STATUSES : undefined,
+		openOnly: input.availability === "open",
+		sort: input.sort ?? "newest",
 		search: input.search,
 		cursor: page.cursor,
 		limit: page.limit,
 	});
 
 	return {
-		items: result.items.map((item) => toRoomDto(item, actorId)),
+		items: result.items.map((item) => toRoomListItemDto(item, actorId)),
 		nextCursor: result.nextCursor,
 	};
 };

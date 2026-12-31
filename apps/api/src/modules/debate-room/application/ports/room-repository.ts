@@ -39,18 +39,27 @@ export type RoomPatch = Partial<RoomConfiguration> & {
 	readonly updatedAt: Date;
 };
 
+export type RoomListItem = RoomWithHost & {
+	readonly participantCount: number;
+	readonly spectatorCount: number;
+};
+
+export type RoomListSort = "newest" | "oldest";
+
 export type RoomListFilter = {
 	readonly hostId?: string;
 	readonly memberId?: string;
 	readonly statuses?: readonly RoomStatus[];
 	readonly status?: RoomStatus;
+	readonly openOnly?: boolean;
+	readonly sort?: RoomListSort;
 	readonly search?: string;
 	readonly cursor?: string | null;
 	readonly limit: number;
 };
 
 export type RoomPage = {
-	readonly items: readonly RoomWithHost[];
+	readonly items: readonly RoomListItem[];
 	readonly nextCursor: string | null;
 };
 

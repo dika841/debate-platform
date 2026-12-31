@@ -249,7 +249,9 @@ public profiles) follow as M3–M9 vertical slices.
 - One vote per voter per round (`DUPLICATE_VOTE`), with hidden totals until the
   round closes (hosts see live totals)
 - Worker transitions `OPEN → VOTING` at the submission deadline and
-  `VOTING → CLOSED` at the voting deadline, then opens the next round
+  `VOTING → CLOSED` at the voting deadline, then opens the next round; the
+  `results.finalize` job later finalizes closed rounds with votes and completes
+  the room when every round has a result (zero-vote rounds stay for the host)
 - Room UI shows the voting panel, eligibility, own vote and revealed tallies
 - Unit, contract and Playwright coverage for spectator voting, hidden results
   and closing the voting phase
@@ -339,6 +341,31 @@ All planned domain slices (M2–M7) are now implemented.
 - Roster shows a host-only remove action per member and refreshes counts
 - Unit, contract, HTTP integration and Playwright coverage for removal,
   authorization, notifications and the post-finalization lock
+
+## M13 scope (room discovery)
+
+- Explore page adds status filters (`Open`, `In progress`, `Completed`), an
+  "Open for joining" toggle, and newest/oldest sorting alongside debounced search
+- `rooms.list` accepts `availability` and `sort`, returns `participantCount` /
+  `spectatorCount` with every room, and room cards show capacity and spectators
+- Public discovery rejects non-public status filters (`DRAFT`, `CANCELLED`)
+  instead of exposing hidden rooms when a caller asks for them explicitly
+- Shared SQL aggregates count participants/spectators without N+1 queries
+- Contract, unit, HTTP integration and Playwright coverage for filters, sorting,
+  counts and the public-visibility guard
+
+## M14 scope (worker auto-finalization)
+
+- New `results.finalize` worker job finalizes closed rounds that have votes,
+  computes PRO/CONTRA/DRAW outcomes, fills `round_results`, and notifies room
+  members; rounds without votes stay open for host follow-up
+- Once every round is closed and finalized, the same job writes `room_results`,
+  marks the room `COMPLETED`, and sends the debate-completed notification
+- Auto-finalized results are attributed to the room host and recorded in
+  `audit_events` with `actorRole = SYSTEM` and `auto = true`
+- Runs after `voting.close` so closing the final voting round completes the room
+  in the same tick; zero-vote edge cases and idempotent reruns are covered by
+  worker integration tests
 
 ## Hardening
 

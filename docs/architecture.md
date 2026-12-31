@@ -76,7 +76,10 @@ apps/api/src/modules/debate-room/
 Room visibility and transitions are domain rules: drafts and cancelled rooms are
 only readable by the host, published rooms are public, and only drafts can be
 edited. The lifecycle is `DRAFT → PUBLISHED → CANCELLED` for M2; starting and
-completing debates arrive with execution and results.
+completing debates arrive with execution and results. `rooms.list` aggregates
+participant/spectator counts for cards, supports status/search/joinable/sort
+filters, and ignores non-public status filters for public discovery so drafts
+and cancelled rooms never leak.
 
 Transport errors are mapped once in `platform/orpc/errors.ts`, so future
 contexts share the same domain/application → HTTP status translation.
@@ -236,11 +239,14 @@ apps/worker/src/
 └── run.ts                     local minute loop
 ```
 
-The worker runs four independent jobs every minute:
+The worker runs five independent jobs every minute:
 
 - `round.deadline` moves expired `OPEN` rounds to `VOTING` and notifies members.
 - `voting.close` closes expired `VOTING` rounds, opens the next `PENDING`
   round and notifies members.
+- `results.finalize` finalizes closed rounds that have votes, then completes
+  rooms once every round is closed and finalized; each write notifies members
+  and logs a `SYSTEM` audit event. Rounds without votes are left for the host.
 - `notification.dispatch` selects unread notifications with `emailed_at IS
   NULL` older than 60 seconds, joins the recipient email and notification
   preferences, skips users who disabled the digest or muted that notification

@@ -109,6 +109,12 @@ const createRepository = (seed: readonly RoomWithHost[] = []): RoomRepository =>
 				if (filter.statuses && !filter.statuses.includes(item.room.status)) {
 					return false;
 				}
+				if (
+					filter.openOnly &&
+					(item.room.status !== ROOM_STATUS.PUBLISHED || item.room.assignmentFinalizedAt !== null)
+				) {
+					return false;
+				}
 				if (filter.search) {
 					const term = filter.search.toLowerCase();
 					const matches =
@@ -122,7 +128,9 @@ const createRepository = (seed: readonly RoomWithHost[] = []): RoomRepository =>
 			});
 
 			return {
-				items: filtered.slice(0, filter.limit),
+				items: filtered
+					.slice(0, filter.limit)
+					.map((item) => ({ ...item, participantCount: 0, spectatorCount: 0 })),
 				nextCursor: null,
 			};
 		},
@@ -287,5 +295,42 @@ describe("debate room use cases", () => {
 		await listRooms({ repository }, null, { scope: "public", search: "fossil" });
 
 		expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ search: "fossil" }));
+	});
+
+	it("never exposes draft or cancelled rooms through a public status filter", async () => {
+		const repository = createRepository([
+			roomWith("draft", "host-1"),
+			roomWith("cancelled", "host-1", ROOM_STATUS.CANCELLED),
+		]);
+		const listSpy = vi.spyOn(repository, "list");
+
+		const draftResult = await listRooms({ repository }, null, {
+			scope: "public",
+			status: ROOM_STATUS.DRAFT,
+		});
+		const cancelledResult = await listRooms({ repository }, null, {
+			scope: "public",
+			status: ROOM_STATUS.CANCELLED,
+		});
+
+		expect(draftResult.items).toEqual([]);
+		expect(cancelledResult.items).toEqual([]);
+		expect(listSpy).not.toHaveBeenCalled();
+	});
+
+	it("passes availability, sort and participation counts", async () => {
+		const repository = createRepository([roomWith("room-1", "host-1", ROOM_STATUS.PUBLISHED)]);
+		const listSpy = vi.spyOn(repository, "list");
+
+		const result = await listRooms({ repository }, null, {
+			scope: "public",
+			availability: "open",
+			sort: "oldest",
+		});
+
+		expect(listSpy).toHaveBeenCalledWith(
+			expect.objectContaining({ openOnly: true, sort: "oldest" }),
+		);
+		expect(result.items[0]).toMatchObject({ participantCount: 0, spectatorCount: 0 });
 	});
 });
