@@ -34,6 +34,17 @@ export type PublicProfileArgument = {
 	readonly roomTitle: string;
 };
 
+export type PublicProfileCursors = {
+	readonly hostedRooms: string | null;
+	readonly joinedRooms: string | null;
+	readonly arguments: string | null;
+};
+
+export type PublicActivityPage<T> = {
+	readonly items: readonly T[];
+	readonly nextCursor: string | null;
+};
+
 export type PublicProfileSnapshot = {
 	readonly profile: PublicProfilePerson;
 	readonly stats: {
@@ -44,6 +55,7 @@ export type PublicProfileSnapshot = {
 	readonly hostedRooms: readonly PublicProfileRoom[];
 	readonly joinedRooms: readonly PublicProfileJoinedRoom[];
 	readonly arguments: readonly PublicProfileArgument[];
+	readonly cursors: PublicProfileCursors;
 };
 
 export interface PublicProfileRepository {
@@ -51,4 +63,20 @@ export interface PublicProfileRepository {
 		username: string,
 		limits: PublicProfileLimits,
 	): Promise<PublicProfileSnapshot | null>;
+	findPublicUserId(username: string): Promise<string | null>;
+	listPublicHostedRooms(
+		userId: string,
+		cursor: string | null | undefined,
+		limit: number,
+	): Promise<PublicActivityPage<PublicProfileRoom>>;
+	listPublicJoinedRooms(
+		userId: string,
+		cursor: string | null | undefined,
+		limit: number,
+	): Promise<PublicActivityPage<PublicProfileJoinedRoom>>;
+	listPublicArguments(
+		userId: string,
+		cursor: string | null | undefined,
+		limit: number,
+	): Promise<PublicActivityPage<PublicProfileArgument>>;
 }

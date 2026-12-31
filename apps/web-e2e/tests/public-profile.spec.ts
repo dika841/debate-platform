@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { Client } from "pg";
+
+const databaseUrl = process.env.DATABASE_URL ?? "postgresql://app:app@localhost:5434/app";
 
 const PRO_ARGUMENT =
 	"Mandatory voting strengthens civic responsibility and makes legislatures more representative of the population they serve.";
@@ -144,4 +147,58 @@ test("shows public profile activity and links from debates and room members", as
 	await proContext.close();
 	await contraContext.close();
 	await anonymousContext.close();
+});
+
+test("loads more hosted debates on a public profile", async ({ browser }) => {
+	const suffix = `${Date.now()}`.slice(-8);
+	const username = `paged_host_${suffix}`;
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	const email = await register(page, "Paged Host");
+	await updateProfile(page, {
+		displayName: "Paged Host Public",
+		username,
+		bio: "Hosts many public debates.",
+	});
+
+	const db = new Client({ connectionString: databaseUrl });
+	await db.connect();
+	try {
+		const userResult = await db.query<{ readonly id: string }>(
+			"select id from users where email = $1",
+			[email],
+		);
+		const userId = userResult.rows[0]?.id;
+		if (!userId) {
+			throw new Error("Registered user was not found");
+		}
+
+		for (let index = 0; index < 7; index += 1) {
+			await db.query(
+				`insert into debate_rooms
+					(id, host_id, title, motion, status, team_size, round_count,
+					 submission_duration_minutes, voting_duration_minutes, spectator_voting_enabled,
+					 published_at, created_at, updated_at)
+				 values ($1, $2, $3, $4, 'PUBLISHED', 1, 1, 30, 30, true, $5, $5, $5)`,
+				[
+					crypto.randomUUID(),
+					userId,
+					`Paged Room ${index + 1} ${suffix}`,
+					"This house would test public profile pagination",
+					new Date(Date.now() - index * 1000),
+				],
+			);
+		}
+	} finally {
+		await db.end();
+	}
+
+	await page.goto(`/users/${username}`);
+	const hostedCard = page.locator('[data-slot="card"]').filter({ hasText: "Hosted debates" });
+	await expect(page.getByTestId("profile-hosted-room")).toHaveCount(6);
+	await hostedCard.getByRole("button", { name: "Load more" }).click();
+	await expect(page.getByTestId("profile-hosted-room")).toHaveCount(7);
+	await expect(hostedCard.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+	await context.close();
 });

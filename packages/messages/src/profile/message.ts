@@ -19,6 +19,8 @@ export const PROFILE = {
 	joinedEmpty: "No public debates joined yet.",
 	argumentsTitle: "Recent arguments",
 	argumentsEmpty: "No public arguments yet.",
+	loadMore: "Load more",
+	loadingMore: "Loading more…",
 	openDebate: "Open debate",
 	round: (roundNumber: number) => `Round ${roundNumber}`,
 	submitted: (date: string) => `Submitted ${date}`,

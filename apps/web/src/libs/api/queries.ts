@@ -2,6 +2,7 @@ import type {
 	CreateRoomInput,
 	ListRoomsInput,
 	NotificationTypeValue,
+	PublicProfile,
 	UpdateRoomInput,
 } from "@app/api-contract";
 import {
@@ -39,6 +40,66 @@ export const usePublicProfile = (username: string) =>
 	useQuery({
 		...orpc.users.getPublicProfile.queryOptions({ input: { username } }),
 		enabled: username.length > 0,
+	});
+
+export const useInfinitePublicHostedRooms = (
+	username: string,
+	initial: {
+		readonly items: PublicProfile["hostedRooms"];
+		readonly nextCursor: string | null;
+	},
+) =>
+	useInfiniteQuery({
+		...orpc.users.listPublicHostedRooms.infiniteOptions({
+			input: (cursor: string | undefined) => ({ username, cursor }),
+			initialPageParam: undefined,
+			getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+		}),
+		enabled: username.length > 0,
+		initialData: {
+			pages: [{ items: initial.items, nextCursor: initial.nextCursor }],
+			pageParams: [undefined],
+		},
+	});
+
+export const useInfinitePublicJoinedRooms = (
+	username: string,
+	initial: {
+		readonly items: PublicProfile["joinedRooms"];
+		readonly nextCursor: string | null;
+	},
+) =>
+	useInfiniteQuery({
+		...orpc.users.listPublicJoinedRooms.infiniteOptions({
+			input: (cursor: string | undefined) => ({ username, cursor }),
+			initialPageParam: undefined,
+			getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+		}),
+		enabled: username.length > 0,
+		initialData: {
+			pages: [{ items: initial.items, nextCursor: initial.nextCursor }],
+			pageParams: [undefined],
+		},
+	});
+
+export const useInfinitePublicArguments = (
+	username: string,
+	initial: {
+		readonly items: PublicProfile["arguments"];
+		readonly nextCursor: string | null;
+	},
+) =>
+	useInfiniteQuery({
+		...orpc.users.listPublicArguments.infiniteOptions({
+			input: (cursor: string | undefined) => ({ username, cursor }),
+			initialPageParam: undefined,
+			getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+		}),
+		enabled: username.length > 0,
+		initialData: {
+			pages: [{ items: initial.items, nextCursor: initial.nextCursor }],
+			pageParams: [undefined],
+		},
 	});
 
 type RoomsFeedInput = Omit<ListRoomsInput, "cursor">;

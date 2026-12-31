@@ -4,6 +4,12 @@ import { membershipRoleSchema, teamSideSchema } from "./memberships.ts";
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 
+const publicUsernameSchema = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.regex(USERNAME_PATTERN, "Username must be 3-30 characters: a-z, 0-9, underscore");
+
 export const profileSchema = z.object({
 	username: z.string().nullable(),
 	displayName: z.string(),
@@ -68,6 +74,12 @@ export const publicProfileStatsSchema = z.object({
 	arguments: z.number().int().nonnegative(),
 });
 
+export const publicProfileCursorsSchema = z.object({
+	hostedRooms: z.string().nullable(),
+	joinedRooms: z.string().nullable(),
+	arguments: z.string().nullable(),
+});
+
 export const publicProfileSchema = z.object({
 	id: z.string(),
 	username: z.string(),
@@ -79,17 +91,40 @@ export const publicProfileSchema = z.object({
 	hostedRooms: z.array(publicProfileRoomSchema),
 	joinedRooms: z.array(publicProfileJoinedRoomSchema),
 	arguments: z.array(publicProfileArgumentSchema),
+	cursors: publicProfileCursorsSchema,
 });
 
 export const publicProfileInputSchema = z.object({
-	username: z
-		.string()
-		.trim()
-		.toLowerCase()
-		.regex(USERNAME_PATTERN, "Username must be 3-30 characters: a-z, 0-9, underscore"),
+	username: publicUsernameSchema,
+});
+
+export const publicActivityInputSchema = z.object({
+	username: publicUsernameSchema,
+	cursor: z.string().min(1).optional(),
+	limit: z.number().int().min(1).max(50).optional(),
+});
+
+export const publicHostedRoomsOutputSchema = z.object({
+	items: z.array(publicProfileRoomSchema),
+	nextCursor: z.string().nullable(),
+});
+
+export const publicJoinedRoomsOutputSchema = z.object({
+	items: z.array(publicProfileJoinedRoomSchema),
+	nextCursor: z.string().nullable(),
+});
+
+export const publicArgumentsOutputSchema = z.object({
+	items: z.array(publicProfileArgumentSchema),
+	nextCursor: z.string().nullable(),
 });
 
 export type UserProfile = z.infer<typeof userProfileSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 export type PublicProfileInput = z.infer<typeof publicProfileInputSchema>;
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
+export type PublicProfileCursors = z.infer<typeof publicProfileCursorsSchema>;
+export type PublicActivityInput = z.infer<typeof publicActivityInputSchema>;
+export type PublicHostedRoomsResult = z.infer<typeof publicHostedRoomsOutputSchema>;
+export type PublicJoinedRoomsResult = z.infer<typeof publicJoinedRoomsOutputSchema>;
+export type PublicArgumentsResult = z.infer<typeof publicArgumentsOutputSchema>;

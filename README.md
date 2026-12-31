@@ -418,6 +418,18 @@ All planned domain slices (M2–M7) are now implemented.
 - Contract, use-case, HTTP integration and Playwright coverage for unread/type
   filtering and invalid filter input
 
+## M19 scope (public profile activity pagination)
+
+- `users.getPublicProfile` now returns per-section cursors alongside the initial
+  preview (6 hosted rooms, 6 joined rooms, 8 arguments)
+- New anonymous RPCs `users.listPublicHostedRooms`, `users.listPublicJoinedRooms`
+  and `users.listPublicArguments` paginate the full public activity with cursor
+  and limit validation, excluding drafts, cancelled rooms and hidden content
+- Public profile sections use infinite queries seeded from the profile preview
+  and show a "Load more" action when additional activity exists
+- Unit, contract, HTTP integration (preview cursor continuity and page cursor)
+  and Playwright (loading the seventh hosted room) coverage
+
 ## Hardening
 
 ### Rate limits

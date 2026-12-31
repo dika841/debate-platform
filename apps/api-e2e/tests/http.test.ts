@@ -8,6 +8,9 @@ import type {
 	ListRoundsResult,
 	Notification,
 	NotificationPreferences,
+	PublicArgumentsResult,
+	PublicHostedRoomsResult,
+	PublicJoinedRoomsResult,
 	PublicProfile,
 	Report,
 	Room,
@@ -896,6 +899,43 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			}),
 		]);
 		expect(hostProfile.joinedRooms).toHaveLength(0);
+		expect(hostProfile.cursors).toEqual({
+			hostedRooms: null,
+			joinedRooms: null,
+			arguments: null,
+		});
+
+		const hostedList = await agent().rpcData<PublicHostedRoomsResult>(
+			"users/listPublicHostedRooms",
+			{ username: hostUsername },
+		);
+		expect(hostedList.items.map((item) => item.id)).toEqual([room.id]);
+		expect(hostedList.nextCursor).toBeNull();
+
+		const joinedList = await agent().rpcData<PublicJoinedRoomsResult>(
+			"users/listPublicJoinedRooms",
+			{ username: proUsername },
+		);
+		expect(joinedList.items).toEqual([
+			expect.objectContaining({
+				id: room.id,
+				role: "PARTICIPANT",
+				team: proMembership.team,
+			}),
+		]);
+		expect(joinedList.nextCursor).toBeNull();
+
+		const argumentsList = await agent().rpcData<PublicArgumentsResult>(
+			"users/listPublicArguments",
+			{ username: proUsername },
+		);
+		expect(argumentsList.items).toEqual([
+			expect.objectContaining({
+				room: { id: room.id, title: room.title },
+				content: proContent,
+			}),
+		]);
+		expect(argumentsList.nextCursor).toBeNull();
 
 		const missing = await agent().rpc("users/getPublicProfile", {
 			username: usernameFor(runId, "missing"),
@@ -908,6 +948,64 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 
 		const invalid = await agent().rpc("users/getPublicProfile", { username: "bad name" });
 		expect(invalid.status).toBe(400);
+
+		const missingActivity = await agent().rpc("users/listPublicHostedRooms", {
+			username: usernameFor(runId, "missing"),
+		});
+		expect(missingActivity.status).toBe(404);
+		const invalidActivity = await agent().rpc("users/listPublicArguments", {
+			username: "bad name",
+		});
+		expect(invalidActivity.status).toBe(400);
+	});
+
+	it("paginates public profile hosted rooms beyond the preview limit", async () => {
+		const host = agent();
+		await host.signUp("Paged Host", emailFor(runId, "paged-host"));
+		const username = usernameFor(runId, "paged-host");
+		await host.rpcData<UserProfile>("users/updateProfile", { username });
+
+		const titles = Array.from({ length: 7 }, (_, index) => `Paged public room ${index + 1}`);
+		for (const title of titles) {
+			const created = await host.rpcData<Room>("rooms/create", {
+				...roomInput("Paged"),
+				title,
+			});
+			await host.rpcData("rooms/publish", { id: created.id });
+		}
+
+		const preview = await agent().rpcData<PublicProfile>("users/getPublicProfile", {
+			username,
+		});
+		expect(preview.stats.hosted).toBe(7);
+		expect(preview.hostedRooms).toHaveLength(6);
+		expect(preview.cursors.hostedRooms).not.toBeNull();
+
+		const rest = await agent().rpcData<PublicHostedRoomsResult>("users/listPublicHostedRooms", {
+			username,
+			cursor: preview.cursors.hostedRooms ?? undefined,
+		});
+		expect(rest.items).toHaveLength(1);
+		expect(rest.nextCursor).toBeNull();
+
+		const allIds = new Set([
+			...preview.hostedRooms.map((room) => room.id),
+			...rest.items.map((room) => room.id),
+		]);
+		expect(allIds.size).toBe(7);
+
+		const firstPage = await agent().rpcData<PublicHostedRoomsResult>(
+			"users/listPublicHostedRooms",
+			{ username, limit: 2 },
+		);
+		expect(firstPage.items).toHaveLength(2);
+		expect(firstPage.nextCursor).not.toBeNull();
+		const secondPage = await agent().rpcData<PublicHostedRoomsResult>(
+			"users/listPublicHostedRooms",
+			{ username, limit: 2, cursor: firstPage.nextCursor ?? undefined },
+		);
+		expect(secondPage.items).toHaveLength(2);
+		expect(secondPage.items[0]?.id).not.toBe(firstPage.items[0]?.id);
 	});
 
 	it("unsubscribes from notification emails with a link token", async () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+	publicActivityInputSchema,
+	publicHostedRoomsOutputSchema,
 	publicProfileInputSchema,
 	publicProfileSchema,
 	updateProfileInputSchema,
@@ -83,9 +85,35 @@ describe("user profile contract", () => {
 					submittedAt: "2026-04-01T10:10:00.000Z",
 				},
 			],
+			cursors: { hostedRooms: "next-hosted", joinedRooms: null, arguments: null },
 		});
 
 		expect(parsed.stats.arguments).toBe(1);
 		expect(parsed.arguments[0]?.room.id).toBe("room-1");
+		expect(parsed.cursors.hostedRooms).toBe("next-hosted");
+	});
+
+	it("validates public activity pagination inputs and outputs", () => {
+		const input = publicActivityInputSchema.parse({
+			username: " Demo_User ",
+			cursor: "cursor-1",
+			limit: 10,
+		});
+		expect(input).toEqual({ username: "demo_user", cursor: "cursor-1", limit: 10 });
+		expect(() => publicActivityInputSchema.parse({ username: "bad name" })).toThrow();
+
+		const output = publicHostedRoomsOutputSchema.parse({
+			items: [
+				{
+					id: "room-1",
+					title: "Climate debate",
+					motion: "This house would price carbon",
+					status: "PUBLISHED",
+					publishedAt: null,
+				},
+			],
+			nextCursor: "cursor-2",
+		});
+		expect(output.nextCursor).toBe("cursor-2");
 	});
 });

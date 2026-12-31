@@ -48,10 +48,15 @@ const snapshot: PublicProfileSnapshot = {
 			roomTitle: "Climate debate",
 		},
 	],
+	cursors: { hostedRooms: null, joinedRooms: null, arguments: null },
 };
 
 const repositoryWith = (found: PublicProfileSnapshot | null): PublicProfileRepository => ({
 	findByUsername: async () => found,
+	findPublicUserId: async () => (found ? found.profile.id : null),
+	listPublicHostedRooms: async () => ({ items: [], nextCursor: null }),
+	listPublicJoinedRooms: async () => ({ items: [], nextCursor: null }),
+	listPublicArguments: async () => ({ items: [], nextCursor: null }),
 });
 
 describe("getPublicProfile", () => {
@@ -65,6 +70,10 @@ describe("getPublicProfile", () => {
 						expect(limits.hostedRooms).toBeGreaterThan(0);
 						return snapshot;
 					},
+					findPublicUserId: async () => "user-1",
+					listPublicHostedRooms: async () => ({ items: [], nextCursor: null }),
+					listPublicJoinedRooms: async () => ({ items: [], nextCursor: null }),
+					listPublicArguments: async () => ({ items: [], nextCursor: null }),
 				},
 			},
 			" Demo_User ",
@@ -76,6 +85,7 @@ describe("getPublicProfile", () => {
 			displayName: "Demo User",
 			joinedAt: "2026-04-01T10:00:00.000Z",
 			stats: { hosted: 1, joined: 1, arguments: 1 },
+			cursors: { hostedRooms: null, joinedRooms: null, arguments: null },
 			arguments: [
 				{
 					room: { id: "room-1", title: "Climate debate" },

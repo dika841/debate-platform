@@ -36,6 +36,10 @@ import {
 } from "./rooms.ts";
 import { getSessionOutputSchema } from "./session.ts";
 import {
+	publicActivityInputSchema,
+	publicArgumentsOutputSchema,
+	publicHostedRoomsOutputSchema,
+	publicJoinedRoomsOutputSchema,
 	publicProfileInputSchema,
 	publicProfileSchema,
 	updateProfileInputSchema,
@@ -81,6 +85,13 @@ export const contract = {
 		getProfile: oc.output(userProfileSchema),
 		updateProfile: oc.input(updateProfileInputSchema).output(userProfileSchema),
 		getPublicProfile: oc.input(publicProfileInputSchema).output(publicProfileSchema),
+		listPublicHostedRooms: oc
+			.input(publicActivityInputSchema)
+			.output(publicHostedRoomsOutputSchema),
+		listPublicJoinedRooms: oc
+			.input(publicActivityInputSchema)
+			.output(publicJoinedRoomsOutputSchema),
+		listPublicArguments: oc.input(publicActivityInputSchema).output(publicArgumentsOutputSchema),
 	},
 	rooms: {
 		list: oc.input(listRoomsInputSchema).output(listRoomsOutputSchema),

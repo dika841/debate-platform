@@ -4,7 +4,12 @@ import { Button } from "@app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@app/components/ui/card";
 import { EXECUTION, PROFILE, ROOM } from "@app/messages";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { usePublicProfile } from "@/libs/api/queries.ts";
+import {
+	useInfinitePublicArguments,
+	useInfinitePublicHostedRooms,
+	useInfinitePublicJoinedRooms,
+	usePublicProfile,
+} from "@/libs/api/queries.ts";
 import { useSession } from "@/libs/auth/use-session.ts";
 import { formatDateTime } from "@/libs/format.ts";
 import { RoomStatusBadge } from "@/routes/_components/room-status-badge.tsx";
@@ -109,21 +114,34 @@ function ProfileStats({ profile }: { readonly profile: PublicProfile }) {
 	);
 }
 
-function HostedRooms({ profile }: { readonly profile: PublicProfile }) {
+function HostedRooms({
+	username,
+	initial,
+}: {
+	readonly username: string;
+	readonly initial: {
+		readonly items: PublicProfile["hostedRooms"];
+		readonly nextCursor: string | null;
+	};
+}) {
+	const rooms = useInfinitePublicHostedRooms(username, initial);
+	const items = rooms.data?.pages.flatMap((page) => page.items) ?? [];
+
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>{PROFILE.hostedTitle}</CardTitle>
 			</CardHeader>
 			<CardContent>
-				{profile.hostedRooms.length === 0 ? (
+				{items.length === 0 ? (
 					<p className="text-sm text-muted-foreground">{PROFILE.hostedEmpty}</p>
 				) : (
 					<ul className="space-y-3">
-						{profile.hostedRooms.map((room) => (
+						{items.map((room) => (
 							<li
 								key={room.id}
 								className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border/70 p-3"
+								data-testid="profile-hosted-room"
 							>
 								<div className="min-w-0 space-y-1">
 									<Link
@@ -140,23 +158,47 @@ function HostedRooms({ profile }: { readonly profile: PublicProfile }) {
 						))}
 					</ul>
 				)}
+				{rooms.hasNextPage ? (
+					<div className="mt-4 flex justify-center">
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={rooms.isFetchingNextPage}
+							onClick={() => void rooms.fetchNextPage()}
+						>
+							{rooms.isFetchingNextPage ? PROFILE.loadingMore : PROFILE.loadMore}
+						</Button>
+					</div>
+				) : null}
 			</CardContent>
 		</Card>
 	);
 }
 
-function JoinedRooms({ profile }: { readonly profile: PublicProfile }) {
+function JoinedRooms({
+	username,
+	initial,
+}: {
+	readonly username: string;
+	readonly initial: {
+		readonly items: PublicProfile["joinedRooms"];
+		readonly nextCursor: string | null;
+	};
+}) {
+	const rooms = useInfinitePublicJoinedRooms(username, initial);
+	const items = rooms.data?.pages.flatMap((page) => page.items) ?? [];
+
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>{PROFILE.joinedTitle}</CardTitle>
 			</CardHeader>
 			<CardContent>
-				{profile.joinedRooms.length === 0 ? (
+				{items.length === 0 ? (
 					<p className="text-sm text-muted-foreground">{PROFILE.joinedEmpty}</p>
 				) : (
 					<ul className="space-y-3">
-						{profile.joinedRooms.map((room) => (
+						{items.map((room) => (
 							<li
 								key={room.id}
 								className="space-y-2 rounded-md border border-border/70 p-3"
@@ -184,23 +226,47 @@ function JoinedRooms({ profile }: { readonly profile: PublicProfile }) {
 						))}
 					</ul>
 				)}
+				{rooms.hasNextPage ? (
+					<div className="mt-4 flex justify-center">
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={rooms.isFetchingNextPage}
+							onClick={() => void rooms.fetchNextPage()}
+						>
+							{rooms.isFetchingNextPage ? PROFILE.loadingMore : PROFILE.loadMore}
+						</Button>
+					</div>
+				) : null}
 			</CardContent>
 		</Card>
 	);
 }
 
-function RecentArguments({ profile }: { readonly profile: PublicProfile }) {
+function RecentArguments({
+	username,
+	initial,
+}: {
+	readonly username: string;
+	readonly initial: {
+		readonly items: PublicProfile["arguments"];
+		readonly nextCursor: string | null;
+	};
+}) {
+	const argumentsQuery = useInfinitePublicArguments(username, initial);
+	const items = argumentsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>{PROFILE.argumentsTitle}</CardTitle>
 			</CardHeader>
 			<CardContent>
-				{profile.arguments.length === 0 ? (
+				{items.length === 0 ? (
 					<p className="text-sm text-muted-foreground">{PROFILE.argumentsEmpty}</p>
 				) : (
 					<ul className="space-y-3">
-						{profile.arguments.map((argument) => (
+						{items.map((argument) => (
 							<li
 								key={argument.id}
 								className="space-y-2 rounded-md border border-border/70 p-3"
@@ -229,6 +295,18 @@ function RecentArguments({ profile }: { readonly profile: PublicProfile }) {
 						))}
 					</ul>
 				)}
+				{argumentsQuery.hasNextPage ? (
+					<div className="mt-4 flex justify-center">
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={argumentsQuery.isFetchingNextPage}
+							onClick={() => void argumentsQuery.fetchNextPage()}
+						>
+							{argumentsQuery.isFetchingNextPage ? PROFILE.loadingMore : PROFILE.loadMore}
+						</Button>
+					</div>
+				) : null}
 			</CardContent>
 		</Card>
 	);
@@ -268,10 +346,19 @@ function PublicProfilePage() {
 			<ProfileHeader profile={data} />
 			<ProfileStats profile={data} />
 			<div className="grid gap-6 lg:grid-cols-2">
-				<HostedRooms profile={data} />
-				<JoinedRooms profile={data} />
+				<HostedRooms
+					username={data.username}
+					initial={{ items: data.hostedRooms, nextCursor: data.cursors.hostedRooms }}
+				/>
+				<JoinedRooms
+					username={data.username}
+					initial={{ items: data.joinedRooms, nextCursor: data.cursors.joinedRooms }}
+				/>
 			</div>
-			<RecentArguments profile={data} />
+			<RecentArguments
+				username={data.username}
+				initial={{ items: data.arguments, nextCursor: data.cursors.arguments }}
+			/>
 		</div>
 	);
 }
