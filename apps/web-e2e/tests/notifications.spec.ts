@@ -51,6 +51,24 @@ test("saves notification email digest preferences", async ({ page }) => {
 	await expect(page.getByRole("checkbox", { name: "Debate started", exact: true })).toBeEnabled();
 });
 
+test("filters the notification list", async ({ page }) => {
+	await register(page, "Notification Filter Tester");
+	await page.goto("/notifications");
+
+	const unreadOnly = page.getByRole("button", { name: "Unread only" });
+	await unreadOnly.click();
+	await expect(unreadOnly).toHaveAttribute("aria-pressed", "true");
+	await expect(page.getByText("No notifications match these filters.")).toBeVisible();
+
+	await page.getByRole("combobox", { name: "Filter by type" }).click();
+	await page.getByRole("option", { name: "Round results" }).click();
+	await expect(page.getByText("No notifications match these filters.")).toBeVisible();
+
+	await unreadOnly.click();
+	await expect(unreadOnly).toHaveAttribute("aria-pressed", "false");
+	await expect(page.getByText("No notifications match these filters.")).toBeVisible();
+});
+
 test("shows an error for an invalid unsubscribe link", async ({ page }) => {
 	await page.goto("/unsubscribe?token=invalid-token-1234567890");
 	await expect(page.getByText("Unsubscribe from emails", { exact: true })).toBeVisible();

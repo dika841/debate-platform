@@ -1,8 +1,18 @@
+import { NOTIFICATION_TYPES, type NotificationTypeValue } from "@app/api-contract";
 import { Badge } from "@app/components/ui/badge";
 import { Button } from "@app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@app/components/ui/card";
+import { Label } from "@app/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@app/components/ui/select";
 import { NOTIFICATION } from "@app/messages";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import {
 	useInfiniteNotifications,
 	useMarkAllNotificationsRead,
@@ -15,12 +25,20 @@ export const Route = createFileRoute("/_authenticated/notifications/")({
 	component: NotificationsPage,
 });
 
+type TypeFilter = "all" | NotificationTypeValue;
+
 function NotificationsPage() {
-	const notifications = useInfiniteNotifications();
+	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+	const notifications = useInfiniteNotifications({
+		unreadOnly,
+		type: typeFilter === "all" ? undefined : typeFilter,
+	});
 	const markRead = useMarkNotificationRead();
 	const markAllRead = useMarkAllNotificationsRead();
 	const items = notifications.data?.pages.flatMap((page) => page.items) ?? [];
 	const unreadCount = notifications.data?.pages[0]?.unreadCount ?? 0;
+	const filtered = unreadOnly || typeFilter !== "all";
 
 	return (
 		<div className="space-y-6">
@@ -41,6 +59,33 @@ function NotificationsPage() {
 				) : null}
 			</div>
 
+			<div className="flex flex-wrap items-end gap-3">
+				<Button
+					size="sm"
+					variant={unreadOnly ? "default" : "outline"}
+					aria-pressed={unreadOnly}
+					onClick={() => setUnreadOnly((current) => !current)}
+				>
+					{NOTIFICATION.filterUnread}
+				</Button>
+				<div className="space-y-2">
+					<Label htmlFor="notification-type-filter">{NOTIFICATION.filterTypeLabel}</Label>
+					<Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as TypeFilter)}>
+						<SelectTrigger id="notification-type-filter" size="sm">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="all">{NOTIFICATION.filterAllTypes}</SelectItem>
+							{NOTIFICATION_TYPES.map((type) => (
+								<SelectItem key={type} value={type}>
+									{NOTIFICATION.preferencesType[type]}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+			</div>
+
 			<NotificationPreferencesCard />
 
 			{notifications.isPending ? (
@@ -53,7 +98,7 @@ function NotificationsPage() {
 
 			{notifications.data && items.length === 0 ? (
 				<p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-					{NOTIFICATION.empty}
+					{filtered ? NOTIFICATION.emptyFilter : NOTIFICATION.empty}
 				</p>
 			) : null}
 
@@ -110,7 +155,7 @@ function NotificationsPage() {
 						disabled={notifications.isFetchingNextPage}
 						onClick={() => void notifications.fetchNextPage()}
 					>
-						{notifications.isFetchingNextPage ? "Loading more…" : "Load more notifications"}
+						{notifications.isFetchingNextPage ? NOTIFICATION.loadingMore : NOTIFICATION.loadMore}
 					</Button>
 				</div>
 			) : null}

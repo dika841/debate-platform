@@ -394,6 +394,30 @@ All planned domain slices (M2–M7) are now implemented.
 - Migration with a unique token index plus contract, unit, worker integration,
   HTTP integration and Playwright coverage
 
+## M17 scope (moderation & audit navigation)
+
+- `/moderation` loads reports through cursor-paginated infinite queries with a
+  "Load more reports" action instead of truncating at the first page
+- `/audit` adds the same cursor pagination plus an action filter; the audit API
+  matches actions case-insensitively by substring (e.g. `report.` finds
+  `report.resolve`)
+- Audit filter state resets cleanly, shows a filter-specific empty state, and is
+  covered by HTTP pagination/filter tests plus Playwright audit navigation
+- Frontend query helpers expose `useInfiniteReports` and
+  `useInfiniteAuditEvents` while preserving status filter changes
+
+## M18 scope (notification center filters)
+
+- `notifications.list` accepts `unreadOnly` and `type` filters; the response
+  keeps returning the global unread count for header badges and mark-all
+- `/notifications` adds an "Unread only" toggle and a type selector using the
+  shared notification catalogue, with a filter-specific empty state and
+  cursor-paginated loading
+- Notification query helper accepts filter state and resets pages cleanly when
+  filters change
+- Contract, use-case, HTTP integration and Playwright coverage for unread/type
+  filtering and invalid filter input
+
 ## Hardening
 
 ### Rate limits
@@ -444,7 +468,9 @@ All planned domain slices (M2–M7) are now implemented.
   Moderators/admins must enable it before using moderation or the audit log.
 - Users can download their data (`/api/me/export`) and delete their account
   from the profile page.
-- Admins with MFA can browse the immutable audit log at `/audit`.
+- Admins with MFA can browse the immutable audit log at `/audit`; the log is
+  cursor-paginated and can be filtered by action substring (for example
+  `report.`).
 - Reset/verification emails are sent with Resend (`RESEND_API_KEY`,
   `EMAIL_FROM`). Without a provider key, development logs delivery locally and
   production logs a warning.

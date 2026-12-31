@@ -69,6 +69,15 @@ export const createDrizzleNotificationRepository = (db: Database): NotificationR
 
 		async list(filter: NotificationListFilter): Promise<NotificationPage> {
 			const conditions: SQL[] = [eq(notifications.userId, filter.userId)];
+
+			if (filter.unreadOnly) {
+				conditions.push(isNull(notifications.readAt));
+			}
+
+			if (filter.type) {
+				conditions.push(eq(notifications.type, filter.type));
+			}
+
 			const cursor = decodeCursor(filter.cursor);
 
 			if (cursor) {

@@ -477,6 +477,30 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		expect(notifications.items.length).toBeGreaterThan(0);
 
 		const notification = first(notifications.items, "notification");
+		const unreadNotifications = await host.rpcData<ListNotificationsResult>("notifications/list", {
+			unreadOnly: true,
+			limit: 50,
+		});
+		expect(unreadNotifications.items.length).toBeGreaterThan(0);
+		expect(unreadNotifications.items.every((item) => item.readAt === null)).toBe(true);
+
+		const sampleType = notification.type;
+		const typedNotifications = await host.rpcData<ListNotificationsResult>("notifications/list", {
+			type: sampleType,
+			limit: 50,
+		});
+		expect(typedNotifications.items.length).toBeGreaterThan(0);
+		expect(typedNotifications.items.every((item) => item.type === sampleType)).toBe(true);
+
+		const combinedNotifications = await host.rpcData<ListNotificationsResult>(
+			"notifications/list",
+			{ type: sampleType, unreadOnly: true, limit: 50 },
+		);
+		expect(combinedNotifications.items).toHaveLength(typedNotifications.items.length);
+
+		const invalidTypeFilter = await host.rpc("notifications/list", { type: "UNKNOWN" });
+		expect(invalidTypeFilter.status).toBe(400);
+
 		const read = await host.rpcData<Notification>("notifications/markRead", {
 			id: notification.id,
 		});
@@ -487,6 +511,10 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 			limit: 1,
 		});
 		expect(afterRead.unreadCount).toBe(0);
+		const afterUnread = await host.rpcData<ListNotificationsResult>("notifications/list", {
+			unreadOnly: true,
+		});
+		expect(afterUnread.items).toHaveLength(0);
 
 		const defaultPreferences = await host.rpcData<NotificationPreferences>(
 			"notifications/getPreferences",
@@ -573,6 +601,27 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 		});
 		expect(adminList.items.map((item) => item.id)).toContain(report.id);
 
+		const secondReport = await reporter.rpcData<Report>("reports/create", {
+			roomId: room.id,
+			category: "OTHER",
+			details: "A second pending report used to verify cursor pagination.",
+		});
+		const firstPage = await admin.rpcData<ListReportsResult>("reports/list", {
+			status: "PENDING",
+			limit: 1,
+		});
+		expect(firstPage.items).toHaveLength(1);
+		expect(firstPage.nextCursor).not.toBeNull();
+		const secondPage = await admin.rpcData<ListReportsResult>("reports/list", {
+			status: "PENDING",
+			limit: 1,
+			cursor: firstPage.nextCursor ?? undefined,
+		});
+		expect(secondPage.items).toHaveLength(1);
+		expect(
+			new Set([...(firstPage.items ?? []), ...secondPage.items].map((item) => item.id)),
+		).toEqual(new Set([report.id, secondReport.id]));
+
 		const resolved = await admin.rpcData<Report>("reports/resolve", {
 			reportId: report.id,
 			status: "ACTIONED",
@@ -604,6 +653,12 @@ describe.skipIf(!databaseUrl)("HTTP API integration", () => {
 				(event) => event.action === "report.resolve" && event.entityId === report.id,
 			),
 		).toBe(true);
+
+		const filteredAudit = await admin.rpcData<{
+			readonly items: readonly { readonly action: string }[];
+		}>("audit/list", { action: "report.res", limit: 100 });
+		expect(filteredAudit.items.length).toBeGreaterThan(0);
+		expect(filteredAudit.items.every((event) => event.action.includes("report.res"))).toBe(true);
 	});
 
 	it("hides a reported submission when an admin actions the report", async () => {

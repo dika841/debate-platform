@@ -140,6 +140,15 @@ test("hides a reported submission from the moderation queue and public view", as
 	await expect(authorPage.getByText("Hidden by moderator").first()).toBeVisible();
 	await expect(authorPage.getByText(`Reason: ${HIDE_REASON}`).first()).toBeVisible();
 
+	await adminPage.goto("/audit");
+	await expect(adminPage.getByRole("heading", { name: "Audit log" })).toBeVisible();
+	await adminPage.getByLabel("Filter by action").fill("report.resolve");
+	await adminPage.getByRole("button", { name: "Apply filter" }).click();
+	await expect(adminPage.getByText("report.resolve", { exact: true }).first()).toBeVisible();
+	await adminPage.getByLabel("Filter by action").fill("no.such.action");
+	await adminPage.getByRole("button", { name: "Apply filter" }).click();
+	await expect(adminPage.getByText("No audit events match this filter.")).toBeVisible();
+
 	await adminContext.close();
 	await hostContext.close();
 	await reporterContext.close();

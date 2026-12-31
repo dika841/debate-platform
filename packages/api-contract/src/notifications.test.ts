@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	listNotificationsInputSchema,
 	listNotificationsOutputSchema,
 	markAllNotificationsReadOutputSchema,
 	notificationPreferencesSchema,
@@ -31,6 +32,15 @@ describe("notifications contract", () => {
 			emailedAt: "2026-07-01T10:05:00.000Z",
 		});
 		expect(parsed.emailedAt).toBe("2026-07-01T10:05:00.000Z");
+	});
+
+	it("validates list filters and rejects unknown notification types", () => {
+		const parsed = listNotificationsInputSchema.parse({
+			unreadOnly: true,
+			type: "DEADLINE_REMINDER",
+		});
+		expect(parsed).toMatchObject({ unreadOnly: true, type: "DEADLINE_REMINDER" });
+		expect(() => listNotificationsInputSchema.parse({ type: "UNKNOWN" })).toThrow();
 	});
 
 	it("accepts a list with unread metadata", () => {

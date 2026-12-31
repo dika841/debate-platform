@@ -20,7 +20,7 @@ export const auditEventSchema = z.object({
 export const listAuditEventsInputSchema = z.object({
 	cursor: z.string().min(1).optional(),
 	limit: z.number().int().min(1).max(100).optional(),
-	action: z.string().min(1).optional(),
+	action: z.string().trim().min(1).max(120).optional(),
 });
 
 export const listAuditEventsOutputSchema = z.object({

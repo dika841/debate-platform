@@ -1,6 +1,6 @@
 import type { Database } from "@app/database";
 import { auditEvents, userProfiles, users } from "@app/database/schema";
-import { and, desc, eq, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, lt, or, type SQL } from "drizzle-orm";
 import { decodeCursor, encodeCursor } from "#/platform/persistence/cursor.ts";
 import type {
 	AuditEventRecord,
@@ -15,6 +15,8 @@ type AuditRow = typeof auditEvents.$inferSelect & {
 	displayName: string | null;
 	username: string | null;
 };
+
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
 const rowToRecord = (row: AuditRow): AuditEventRecord => ({
 	id: row.id,
@@ -52,7 +54,7 @@ export const createDrizzleAuditRepository = (db: Database): AuditRepository => (
 		const conditions: SQL[] = [];
 
 		if (filter.action) {
-			conditions.push(eq(auditEvents.action, filter.action));
+			conditions.push(ilike(auditEvents.action, `%${escapeLike(filter.action)}%`));
 		}
 
 		const cursor = decodeCursor(filter.cursor);

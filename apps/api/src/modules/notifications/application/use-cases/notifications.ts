@@ -3,6 +3,7 @@ import {
 	APPLICATION_ERROR_CODE,
 	ApplicationError,
 	type Clock,
+	type NotificationType,
 	pageRequest,
 	systemClock,
 } from "@app/shared";
@@ -17,11 +18,22 @@ export type NotificationDeps = {
 export const listNotifications = async (
 	deps: NotificationDeps,
 	userId: string,
-	input: { readonly cursor?: string; readonly limit?: number },
+	input: {
+		readonly cursor?: string;
+		readonly limit?: number;
+		readonly unreadOnly?: boolean;
+		readonly type?: NotificationType;
+	},
 ): Promise<ListNotificationsResult> => {
 	const page = pageRequest({ cursor: input.cursor, limit: input.limit });
 	const [result, unreadCount] = await Promise.all([
-		deps.repository.list({ userId, cursor: page.cursor, limit: page.limit }),
+		deps.repository.list({
+			userId,
+			unreadOnly: input.unreadOnly,
+			type: input.type,
+			cursor: page.cursor,
+			limit: page.limit,
+		}),
 		deps.repository.unreadCount(userId),
 	]);
 

@@ -26,6 +26,8 @@ export type NewNotification = {
 
 export type NotificationListFilter = {
 	readonly userId: string;
+	readonly unreadOnly?: boolean;
+	readonly type?: NotificationType;
 	readonly cursor?: string | null;
 	readonly limit: number;
 };

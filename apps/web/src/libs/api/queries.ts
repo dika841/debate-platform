@@ -1,4 +1,9 @@
-import type { CreateRoomInput, ListRoomsInput, UpdateRoomInput } from "@app/api-contract";
+import type {
+	CreateRoomInput,
+	ListRoomsInput,
+	NotificationTypeValue,
+	UpdateRoomInput,
+} from "@app/api-contract";
 import {
 	keepPreviousData,
 	useInfiniteQuery,
@@ -100,25 +105,39 @@ export const useRoomResults = (roomId: string, options?: LiveQueryOptions) =>
 		...polling(options),
 	});
 
-export const useReports = (status?: "PENDING" | "ACTIONED" | "DISMISSED", enabled = true) =>
-	useQuery({
-		...orpc.reports.list.queryOptions({
-			input: status ? { status } : {},
+export const useInfiniteReports = (status?: "PENDING" | "ACTIONED" | "DISMISSED", enabled = true) =>
+	useInfiniteQuery({
+		...orpc.reports.list.infiniteOptions({
+			input: (cursor: string | undefined) => ({ ...(status ? { status } : {}), cursor }),
+			initialPageParam: undefined,
+			getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 		}),
 		enabled,
 		placeholderData: keepPreviousData,
 	});
 
-export const useAuditEvents = (enabled = true) =>
-	useQuery({
-		...orpc.audit.list.queryOptions({ input: { limit: 50 } }),
+export const useInfiniteAuditEvents = (action?: string, enabled = true) =>
+	useInfiniteQuery({
+		...orpc.audit.list.infiniteOptions({
+			input: (cursor: string | undefined) => ({ ...(action ? { action } : {}), cursor }),
+			initialPageParam: undefined,
+			getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+		}),
 		enabled,
+		placeholderData: keepPreviousData,
 	});
 
-export const useInfiniteNotifications = () =>
+export const useInfiniteNotifications = (filters?: {
+	readonly unreadOnly?: boolean;
+	readonly type?: NotificationTypeValue;
+}) =>
 	useInfiniteQuery({
 		...orpc.notifications.list.infiniteOptions({
-			input: (cursor: string | undefined) => ({ cursor }),
+			input: (cursor: string | undefined) => ({
+				cursor,
+				...(filters?.unreadOnly ? { unreadOnly: true } : {}),
+				...(filters?.type ? { type: filters.type } : {}),
+			}),
 			initialPageParam: undefined,
 			getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 		}),

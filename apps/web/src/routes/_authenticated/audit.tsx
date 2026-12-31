@@ -1,10 +1,13 @@
 import { Badge } from "@app/components/ui/badge";
 import { Button } from "@app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@app/components/ui/card";
+import { Input } from "@app/components/ui/input";
+import { Label } from "@app/components/ui/label";
 import { AUDIT } from "@app/messages";
 import { hasPermission, PERMISSION } from "@app/permissions";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useAuditEvents } from "@/libs/api/queries.ts";
+import { useState } from "react";
+import { useInfiniteAuditEvents } from "@/libs/api/queries.ts";
 import { roleOf } from "@/libs/auth/role.ts";
 import { useSession } from "@/libs/auth/use-session.ts";
 import { formatDateTime } from "@/libs/format.ts";
@@ -18,7 +21,10 @@ function AuditPage() {
 	const role = roleOf(session?.user.role);
 	const canAct = hasPermission(role, PERMISSION.MODERATION_ACTION);
 	const twoFactorEnabled = session?.user.twoFactorEnabled ?? false;
-	const events = useAuditEvents(canAct && twoFactorEnabled);
+	const [filterInput, setFilterInput] = useState("");
+	const [appliedAction, setAppliedAction] = useState("");
+	const events = useInfiniteAuditEvents(appliedAction || undefined, canAct && twoFactorEnabled);
+	const items = events.data?.pages.flatMap((page) => page.items) ?? [];
 
 	if (!canAct || !twoFactorEnabled) {
 		return (
@@ -43,20 +49,55 @@ function AuditPage() {
 				<p className="text-sm text-muted-foreground">{AUDIT.description}</p>
 			</div>
 
+			<form
+				className="flex flex-wrap items-end gap-2"
+				onSubmit={(event) => {
+					event.preventDefault();
+					setAppliedAction(filterInput.trim());
+				}}
+			>
+				<div className="space-y-2">
+					<Label htmlFor="audit-action-filter">{AUDIT.filterLabel}</Label>
+					<Input
+						id="audit-action-filter"
+						value={filterInput}
+						placeholder={AUDIT.filterPlaceholder}
+						className="w-72"
+						onChange={(event) => setFilterInput(event.target.value)}
+					/>
+				</div>
+				<Button type="submit" size="sm">
+					{AUDIT.filterApply}
+				</Button>
+				{appliedAction ? (
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onClick={() => {
+							setFilterInput("");
+							setAppliedAction("");
+						}}
+					>
+						{AUDIT.filterClear}
+					</Button>
+				) : null}
+			</form>
+
 			{events.isPending ? (
 				<p className="text-sm text-muted-foreground">Loading audit events…</p>
 			) : null}
 
 			{events.isError ? <p className="text-sm text-destructive">{events.error.message}</p> : null}
 
-			{events.data && events.data.items.length === 0 ? (
+			{events.data && items.length === 0 ? (
 				<p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-					{AUDIT.empty}
+					{appliedAction ? AUDIT.emptyFilter : AUDIT.empty}
 				</p>
 			) : null}
 
 			<div className="space-y-3">
-				{events.data?.items.map((event) => (
+				{items.map((event) => (
 					<Card key={event.id}>
 						<CardHeader className="space-y-2">
 							<div className="flex flex-wrap items-start justify-between gap-3">
@@ -85,6 +126,18 @@ function AuditPage() {
 					</Card>
 				))}
 			</div>
+
+			{events.hasNextPage ? (
+				<div className="flex justify-center">
+					<Button
+						variant="outline"
+						disabled={events.isFetchingNextPage}
+						onClick={() => void events.fetchNextPage()}
+					>
+						{events.isFetchingNextPage ? AUDIT.loadingMore : AUDIT.loadMore}
+					</Button>
+				</div>
+			) : null}
 		</div>
 	);
 }

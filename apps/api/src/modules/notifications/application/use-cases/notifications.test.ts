@@ -79,7 +79,11 @@ const createRepository = (seed: readonly NotificationRecord[] = []) => {
 			}
 		},
 		list: async (filter) => ({
-			items: items.filter((item) => item.userId === filter.userId).slice(0, filter.limit),
+			items: items
+				.filter((item) => item.userId === filter.userId)
+				.filter((item) => !filter.unreadOnly || item.readAt === null)
+				.filter((item) => !filter.type || item.type === filter.type)
+				.slice(0, filter.limit),
 			nextCursor: null,
 		}),
 		unreadCount: async (userId) =>
@@ -130,6 +134,33 @@ describe("notification use cases", () => {
 
 		expect(result.items).toHaveLength(2);
 		expect(result.unreadCount).toBe(1);
+	});
+
+	it("filters notifications by unread state and type while keeping the global unread count", async () => {
+		const harness = createRepository([
+			notificationWith("n1", { type: "ROUND_OPENED" }),
+			notificationWith("n2", { type: "ROUND_RESULT", readAt: NOW }),
+			notificationWith("n3", { type: "ROUND_RESULT" }),
+		]);
+
+		const unread = await listNotifications({ repository: harness.repository, clock }, "user-1", {
+			unreadOnly: true,
+		});
+		expect(unread.items.map((item) => item.id)).toEqual(["n1", "n3"]);
+		expect(unread.unreadCount).toBe(2);
+
+		const roundResults = await listNotifications(
+			{ repository: harness.repository, clock },
+			"user-1",
+			{ type: "ROUND_RESULT" },
+		);
+		expect(roundResults.items.map((item) => item.id)).toEqual(["n2", "n3"]);
+
+		const combined = await listNotifications({ repository: harness.repository, clock }, "user-1", {
+			type: "ROUND_RESULT",
+			unreadOnly: true,
+		});
+		expect(combined.items.map((item) => item.id)).toEqual(["n3"]);
 	});
 
 	it("marks one notification and then all as read", async () => {

@@ -32,6 +32,8 @@ export const notificationSchema = z.object({
 export const listNotificationsInputSchema = z.object({
 	cursor: z.string().min(1).optional(),
 	limit: z.number().int().min(1).max(50).optional(),
+	unreadOnly: z.boolean().optional(),
+	type: notificationTypeSchema.optional(),
 });
 
 export const listNotificationsOutputSchema = z.object({

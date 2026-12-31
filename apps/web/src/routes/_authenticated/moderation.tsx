@@ -9,7 +9,7 @@ import { AUTH, MODERATION } from "@app/messages";
 import { hasPermission, PERMISSION } from "@app/permissions";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { useReports, useResolveReport } from "@/libs/api/queries.ts";
+import { useInfiniteReports, useResolveReport } from "@/libs/api/queries.ts";
 import { roleOf } from "@/libs/auth/role.ts";
 import { useSession } from "@/libs/auth/use-session.ts";
 import { formatDateTime } from "@/libs/format.ts";
@@ -202,8 +202,9 @@ function ModerationPage() {
 	const canReview = hasPermission(role, PERMISSION.MODERATION_REVIEW);
 	const canAct = hasPermission(role, PERMISSION.MODERATION_ACTION);
 	const twoFactorEnabled = session?.user.twoFactorEnabled ?? false;
-	const reports = useReports(status, canReview && twoFactorEnabled);
+	const reports = useInfiniteReports(status, canReview && twoFactorEnabled);
 	const resolve = useResolveReport();
+	const items = reports.data?.pages.flatMap((page) => page.items) ?? [];
 
 	if (!canReview) {
 		return (
@@ -263,14 +264,14 @@ function ModerationPage() {
 
 			{reports.isError ? <p className="text-sm text-destructive">{reports.error.message}</p> : null}
 
-			{reports.data && reports.data.items.length === 0 ? (
+			{reports.data && items.length === 0 ? (
 				<p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
 					{MODERATION.empty}
 				</p>
 			) : null}
 
 			<div className="space-y-4">
-				{reports.data?.items.map((report) => (
+				{items.map((report) => (
 					<ReportCard
 						key={report.id}
 						report={report}
@@ -282,6 +283,18 @@ function ModerationPage() {
 					/>
 				))}
 			</div>
+
+			{reports.hasNextPage ? (
+				<div className="flex justify-center">
+					<Button
+						variant="outline"
+						disabled={reports.isFetchingNextPage}
+						onClick={() => void reports.fetchNextPage()}
+					>
+						{reports.isFetchingNextPage ? MODERATION.loadingMore : MODERATION.loadMore}
+					</Button>
+				</div>
+			) : null}
 		</div>
 	);
 }
